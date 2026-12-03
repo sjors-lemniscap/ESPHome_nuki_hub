@@ -949,8 +949,8 @@ void NukiHubOpener::queue_log_range(uint32_t from, uint32_t to, const std::strin
 void NukiHubOpener::log_entry_to_json_(const opener::LogEntry &log, JsonObject entry) {
   std::string name = util::fixed_string(log.name, sizeof(log.name));
   if (name.empty() || name.size() == sizeof(log.name)) {
-    const char *known = this->auth_name_(log.authId);
-    if (known != nullptr) {
+    std::string known = this->auth_name_(log.authId);
+    if (!known.empty()) {
       name = known;
     }
   }

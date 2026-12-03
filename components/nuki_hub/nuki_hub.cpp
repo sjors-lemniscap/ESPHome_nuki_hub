@@ -2042,13 +2042,13 @@ void NukiHubComponent::publish_discovery_(uint32_t nuki_id, const std::string &n
 // Authorizations
 // --------------------------------------------------------------------------------------------
 
-const char *NukiHubComponent::auth_name_(uint32_t auth_id) const {
+std::string NukiHubComponent::auth_name_(uint32_t auth_id) const {
   for (const auto &entry : this->auth_entries_) {
     if (entry.authId == auth_id) {
-      return reinterpret_cast<const char *>(entry.name);
+      return util::fixed_string(entry.name, sizeof(entry.name));
     }
   }
-  return nullptr;
+  return "";
 }
 
 Operation NukiHubComponent::make_auth_operation_() {

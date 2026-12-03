@@ -363,7 +363,7 @@ class NukiHubComponent : public Component, public SmartlockEventHandler {
   void handle_auth_action_(const std::string &payload);
   Operation make_auth_operation_();
   void publish_auth_();
-  const char *auth_name_(uint32_t auth_id) const;
+  std::string auth_name_(uint32_t auth_id) const;
 
   Operation make_time_operation_();
   Operation make_pin_operation_();
