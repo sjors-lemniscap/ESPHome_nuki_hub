@@ -19,7 +19,7 @@ static const char *const TAG = "nuki_accessories";
 void log_new_keypad_entry(NewKeypadEntry newKeypadEntry, bool debug) {
   if (debug) {
     ESP_LOGD(TAG, "code:%u", (unsigned int)newKeypadEntry.code);
-    ESP_LOGD(TAG, "name:%s", (const char*)newKeypadEntry.name);
+    ESP_LOGD(TAG, "name:%.*s", (int) sizeof(newKeypadEntry.name), (const char *) newKeypadEntry.name);
     ESP_LOGD(TAG, "timeLimited:%u", (unsigned int)newKeypadEntry.timeLimited);
     ESP_LOGD(TAG, "allowedFromYear:%u", (unsigned int)newKeypadEntry.allowedFromYear);
     ESP_LOGD(TAG, "allowedFromMonth:%u", (unsigned int)newKeypadEntry.allowedFromMonth);
@@ -45,7 +45,7 @@ void log_keypad_entry(KeypadEntry keypadEntry, bool debug) {
   if (debug) {
     ESP_LOGD(TAG, "codeId:%u", (unsigned int)keypadEntry.codeId);
     ESP_LOGD(TAG, "code:%u", (unsigned int)keypadEntry.code);
-    ESP_LOGD(TAG, "name:%s", (const char*)keypadEntry.name);
+    ESP_LOGD(TAG, "name:%.*s", (int) sizeof(keypadEntry.name), (const char *) keypadEntry.name);
     ESP_LOGD(TAG, "enabled:%u", (unsigned int)keypadEntry.enabled);
     ESP_LOGD(TAG, "dateCreatedYear:%u", (unsigned int)keypadEntry.dateCreatedYear);
     ESP_LOGD(TAG, "dateCreatedMonth:%u", (unsigned int)keypadEntry.dateCreatedMonth);
@@ -85,7 +85,7 @@ void log_updated_keypad_entry(UpdatedKeypadEntry updatedKeypadEntry, bool debug)
   if (debug) {
     ESP_LOGD(TAG, "codeId:%u", (unsigned int)updatedKeypadEntry.codeId);
     ESP_LOGD(TAG, "code:%u", (unsigned int)updatedKeypadEntry.code);
-    ESP_LOGD(TAG, "name:%s", (const char*)updatedKeypadEntry.name);
+    ESP_LOGD(TAG, "name:%.*s", (int) sizeof(updatedKeypadEntry.name), (const char *) updatedKeypadEntry.name);
     ESP_LOGD(TAG, "enabled:%u", (unsigned int)updatedKeypadEntry.enabled);
     ESP_LOGD(TAG, "timeLimited:%u", (unsigned int)updatedKeypadEntry.timeLimited);
     ESP_LOGD(TAG, "allowedFromYear:%u", (unsigned int)updatedKeypadEntry.allowedFromYear);
@@ -118,7 +118,7 @@ void log_fingerprint_entry(FingerprintEntry fingerprintEntry, bool debug) {
 
     ESP_LOGD(TAG, "fingerprintId: %s", hexString);
     ESP_LOGD(TAG, "keypadCodeId: %u", (unsigned int)fingerprintEntry.keypadCodeId);
-    ESP_LOGD(TAG, "name: %s", fingerprintEntry.name);
+    ESP_LOGD(TAG, "name: %.*s", (int) sizeof(fingerprintEntry.name), (const char *) fingerprintEntry.name);
   }
 }
 

@@ -121,7 +121,7 @@ void log_authorization_entry(AuthorizationEntry authorizationEntry, bool debug) 
   if (debug) {
     ESP_LOGD(TAG, "id:%u", (unsigned int)authorizationEntry.authId);
     ESP_LOGD(TAG, "idType:%u", (unsigned int)authorizationEntry.idType);
-    ESP_LOGD(TAG, "name:%s", (const char*)authorizationEntry.name);
+    ESP_LOGD(TAG, "name:%.*s", (int) sizeof(authorizationEntry.name), (const char *) authorizationEntry.name);
     ESP_LOGD(TAG, "enabled:%u", (unsigned int)authorizationEntry.enabled);
     ESP_LOGD(TAG, "remoteAllowed:%u", (unsigned int)authorizationEntry.remoteAllowed);
     ESP_LOGD(TAG, "createdYear:%u", (unsigned int)authorizationEntry.createdYear);
@@ -160,7 +160,7 @@ void log_authorization_entry(AuthorizationEntry authorizationEntry, bool debug) 
 
 void log_new_authorization_entry(NewAuthorizationEntry newAuthorizationEntry, bool debug) {
   if (debug) {
-    ESP_LOGD(TAG, "name:%s", (const char*)newAuthorizationEntry.name);
+    ESP_LOGD(TAG, "name:%.*s", (int) sizeof(newAuthorizationEntry.name), (const char *) newAuthorizationEntry.name);
     ESP_LOGD(TAG, "idType:%u", (unsigned int)newAuthorizationEntry.idType);
     ESP_LOGD(TAG, "remoteAllowed:%u", (unsigned int)newAuthorizationEntry.remoteAllowed);
     ESP_LOGD(TAG, "timeLimited:%u", (unsigned int)newAuthorizationEntry.timeLimited);
@@ -187,7 +187,7 @@ void log_new_authorization_entry(NewAuthorizationEntry newAuthorizationEntry, bo
 void log_updated_authorization_entry(UpdatedAuthorizationEntry updatedAuthorizationEntry, bool debug) {
   if (debug) {
     ESP_LOGD(TAG, "id:%u", (unsigned int)updatedAuthorizationEntry.authId);
-    ESP_LOGD(TAG, "name:%s", (const char*)updatedAuthorizationEntry.name);
+    ESP_LOGD(TAG, "name:%.*s", (int) sizeof(updatedAuthorizationEntry.name), (const char *) updatedAuthorizationEntry.name);
     ESP_LOGD(TAG, "enabled:%u", (unsigned int)updatedAuthorizationEntry.enabled);
     ESP_LOGD(TAG, "remoteAllowed:%u", (unsigned int)updatedAuthorizationEntry.remoteAllowed);
     ESP_LOGD(TAG, "timeLimited:%u", (unsigned int)updatedAuthorizationEntry.timeLimited);

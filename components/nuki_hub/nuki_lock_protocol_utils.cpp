@@ -168,7 +168,7 @@ void log_lock_error_code(uint8_t errorCode, bool debug) {
 void log_config(Config config, bool debug) {
   if (debug) {
     ESP_LOGD(TAG, "nukiId: %u", (unsigned int)config.nukiId);
-    ESP_LOGD(TAG, "name: %s", (const char*)config.name);
+    ESP_LOGD(TAG, "name: %.*s", (int) sizeof(config.name), (const char *) config.name);
     ESP_LOGD(TAG, "latitude: %f", (const float)config.latitude);
     ESP_LOGD(TAG, "longitude: %f", (const float)config.longitude);
     ESP_LOGD(TAG, "autoUnlatch: %u", (unsigned int)config.autoUnlatch);
@@ -206,7 +206,7 @@ void log_config(Config config, bool debug) {
 
 void log_new_config(NewConfig newConfig, bool debug) {
   if (debug) {
-    ESP_LOGD(TAG, "name: %s", (const char*)newConfig.name);
+    ESP_LOGD(TAG, "name: %.*s", (int) sizeof(newConfig.name), (const char *) newConfig.name);
     ESP_LOGD(TAG, "latitude: %f", (const float)newConfig.latitude);
     ESP_LOGD(TAG, "longitude: %f", (const float)newConfig.longitude);
     ESP_LOGD(TAG, "autoUnlatch: %u", (unsigned int)newConfig.autoUnlatch);
