@@ -24,6 +24,7 @@
 #include "esp_system.h"
 #include "esp_timer.h"
 
+#include <cmath>
 #include <algorithm>
 #include <cinttypes>
 #include <cstring>
@@ -475,7 +476,67 @@ bool NukiHubComponent::publish_int_(const char *suffix, int64_t value, bool reta
   return this->publish_(suffix, buf, retain);
 }
 
+void NukiHubComponent::begin_config_verify_(std::shared_ptr<JsonDocument> result, const SettingTexts &expected) {
+  this->finish_config_verify_();
+  this->config_verify_expected_.clear();
+  for (const auto &entry : expected) {
+    // The two commands read back as 0 by design
+    if (entry.first == "rebootNuki" || entry.first == "recalibrateNuki") {
+      continue;
+    }
+    const char *outcome = (*result)[entry.first] | "";
+    if (strcmp(outcome, "success") == 0) {
+      this->config_verify_expected_.push_back(entry);
+    }
+  }
+  this->config_verify_result_ = std::move(result);
+  if (this->config_verify_expected_.empty()) {
+    this->finish_config_verify_();
+    return;
+  }
+  // Answered anyway when the configuration cannot be read
+  this->set_timeout("config_verify", 20000, [this] { this->finish_config_verify_(); });
+}
+
+void NukiHubComponent::check_config_verify_(JsonObjectConst json) {
+  for (auto it = this->config_verify_expected_.begin(); it != this->config_verify_expected_.end();) {
+    JsonVariantConst value = json[it->first];
+    if (value.isNull()) {
+      ++it;
+      continue;
+    }
+    const std::string read = util::as_text(value);
+    if (!util::same_setting(it->second, read)) {
+      ESP_LOGW(TAG, "Setting %s: the device answered success but has '%s', not '%s'", it->first.c_str(),
+               read.c_str(), it->second.c_str());
+      (*this->config_verify_result_)[it->first] = "notApplied";
+    }
+    it = this->config_verify_expected_.erase(it);
+  }
+}
+
+void NukiHubComponent::finish_config_verify_() {
+  if (!this->config_verify_result_) {
+    return;
+  }
+  this->cancel_timeout("config_verify");
+  JsonDocument &result = *this->config_verify_result_;
+  bool changed = false;
+  for (JsonPairConst pair : result.as<JsonObjectConst>()) {
+    const char *outcome = pair.value() | "";
+    changed = changed || (strcmp(pair.key().c_str(), "requestId") != 0 && strcmp(outcome, "success") == 0);
+  }
+  result["general"] = changed ? "success" : "noChange";
+  this->publish_json_("/configuration/commandResult", result);
+  this->config_verify_result_.reset();
+  this->config_verify_expected_.clear();
+}
+
 bool NukiHubComponent::publish_json_(const char *suffix, JsonDocument &doc, bool retain) {
+  if (this->config_verify_result_ && doc.is<JsonObjectConst>() &&
+      (strcmp(suffix, "/configuration/basicJson") == 0 || strcmp(suffix, "/configuration/advancedJson") == 0)) {
+    this->check_config_verify_(doc.as<JsonObjectConst>());
+  }
   if (!this->json_listeners_.empty() && doc.is<JsonObjectConst>()) {
     for (auto &listener : this->json_listeners_) {
       if (listener.suffix == suffix) {
@@ -2512,6 +2573,26 @@ std::string as_text(JsonVariantConst value) {
   std::string out;
   serializeJson(value, out);
   return out;
+}
+
+bool same_setting(const std::string &written, const std::string &read) {
+  if (written == read) {
+    return true;
+  }
+  char *written_end, *read_end;
+  const double written_number = strtod(written.c_str(), &written_end);
+  const double read_number = strtod(read.c_str(), &read_end);
+  const bool written_numeric = !written.empty() && *written_end == 0;
+  const bool read_numeric = !read.empty() && *read_end == 0;
+  if (written_numeric && read_numeric) {
+    return fabs(written_number - read_number) < 0.0005;
+  }
+  uint8_t written_time[2], read_time[2];
+  if (parse_time_of_day(written, written_time) && parse_time_of_day(read, read_time)) {
+    return written_time[0] == read_time[0] && written_time[1] == read_time[1];
+  }
+  // Two different names are a difference; a number against a name is not comparable
+  return written_numeric != read_numeric;
 }
 
 std::string request_id(const std::string &payload) {

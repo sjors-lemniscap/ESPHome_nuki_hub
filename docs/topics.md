@@ -33,7 +33,7 @@ All below `<prefix>/opener` or `<prefix>/lock`. Topics in the "write" rows are s
 | `timecontrol/commandResult` | read | |
 | `configuration/basicJson`, `configuration/advancedJson` | read | |
 | `configuration/action` | write | `{"soundLevel":128,"doubleButtonPressAction":"Toggle CM"}` |
-| `configuration/commandResult` | read | one result per setting and `general` |
+| `configuration/commandResult` | read | one result per setting and `general`, published after the configuration was read back: a setting the device answered `success` to but did not keep is `notApplied` |
 | `log`, `shortLog` | read | the newest entries as a JSON array |
 | `rollingLog` | read | every new entry once, oldest first, not retained |
 | `lastRollingLog` | read | index of the last entry sent on `rollingLog`, retained. Read back after a restart so nothing is sent twice or left out |

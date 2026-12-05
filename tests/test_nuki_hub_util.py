@@ -34,6 +34,7 @@ def find_arduinojson():
 PRELUDE = r'''
 #include <algorithm>
 #include <cassert>
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -53,6 +54,7 @@ bool parse_time_of_day(const std::string &text, uint8_t *out);
 std::string as_text(JsonVariantConst value);
 bool is_number(const std::string &text);
 std::string request_id(const std::string &payload);
+bool same_setting(const std::string &written, const std::string &read);
 }  // namespace util
 '''
 
@@ -136,6 +138,15 @@ int main() {
   assert(request_id(R"({"action":"add"})") == "");
   assert(request_id("not json requestId") == "");
   assert(request_id("") == "");
+  // What was written against what the device reports afterwards
+  assert(same_setting("Normal", "Normal") && !same_setting("Normal", "Automatic"));
+  assert(same_setting("1", "1") && same_setting("05", "5") && !same_setting("1", "0"));
+  assert(same_setting("52.5", "52.500001") && !same_setting("52.5", "52.6"));
+  assert(same_setting("-60", "-60") && !same_setting("-60", "60"));
+  assert(same_setting("08:30", "08:30") && !same_setting("08:30", "08:31"));
+  // Not comparable: not called a difference
+  assert(same_setting("1", "true") && same_setting("2", "Slow"));
+  assert(!same_setting("Front door", ""));
   puts("ok");
   return 0;
 }

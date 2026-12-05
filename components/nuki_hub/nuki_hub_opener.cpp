@@ -325,6 +325,7 @@ Operation NukiHubOpener::make_config_operation() {
     return result;
   };
   op.done = [this](CmdResult result) {
+    this->finish_config_verify_();
     if (result != CmdResult::Success) {
       ESP_LOGW(TAG, "Invalid/Unexpected opener config and/or advanced config received, retrying in 10 seconds");
       this->set_timeout("config_retry", 10000, [this] { this->want_config_ = true; });
@@ -432,6 +433,7 @@ void NukiHubOpener::handle_config_action(const std::string &payload) {
   auto basic = std::make_shared<std::vector<Change<opener::Config>>>();
   auto advanced = std::make_shared<std::vector<Change<opener::AdvancedConfig>>>();
   auto pending = std::make_shared<JsonDocument>(json_memory());
+  auto expected = std::make_shared<SettingTexts>();
   bool reboot = false;
 
   const opener::Config &c = this->config_;
@@ -444,6 +446,7 @@ void NukiHubOpener::handle_config_action(const std::string &payload) {
       result[key] = text;
       continue;
     }
+    expected->emplace_back(key, text);
     const long number = util::is_number(text) ? strtol(text.c_str(), nullptr, 10) : -1;
     if (text.empty()) {
       result[key] = "noValueSet";
@@ -610,12 +613,12 @@ void NukiHubOpener::handle_config_action(const std::string &payload) {
   *pending = result;
   auto remaining = std::make_shared<int>((basic->empty() ? 0 : 1) + (advanced->empty() ? 0 : 1) + (reboot ? 1 : 0));
   auto changed = std::make_shared<bool>(false);
-  auto finish = [this, pending, remaining, changed] {
+  auto finish = [this, pending, remaining, expected] {
     if (--(*remaining) > 0) {
       return;
     }
-    (*pending)["general"] = *changed ? "success" : "noChange";
-    this->publish_json_("/configuration/commandResult", *pending);
+    // Answered after the configuration was read back, with what the Opener reports
+    this->begin_config_verify_(pending, *expected);
     this->want_config_ = true;
   };
 

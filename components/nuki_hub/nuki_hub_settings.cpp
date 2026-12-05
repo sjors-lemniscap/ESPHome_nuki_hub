@@ -25,8 +25,8 @@ bool NukiHubSettingBase::attach_(NukiHubComponent::DiscoverySetting &setting,
   return true;
 }
 
-// The configuration is read again after every write, so an entity that showed a value the
-// device then refused goes back to the real one within the same second.
+// An entity does not show what was sent: the configuration is read again after every write
+// and the entity shows what the device reports then.
 void NukiHubSettingBase::write_(const std::string &value) {
   std::string payload = "{\"";
   payload += this->key_;
@@ -46,7 +46,6 @@ void NukiHubSettingSwitch::setup() {
 
 void NukiHubSettingSwitch::write_state(bool state) {
   this->write_(state ? "1" : "0");
-  this->publish_state(state);
 }
 
 void NukiHubPairingModeSwitch::setup() {
@@ -73,7 +72,6 @@ void NukiHubSettingNumber::setup() {
 
 void NukiHubSettingNumber::control(float value) {
   this->write_(to_string((long) lroundf(value)));
-  this->publish_state(value);
 }
 #endif
 
@@ -100,7 +98,6 @@ void NukiHubSettingSelect::setup() {
 
 void NukiHubSettingSelect::control(size_t index) {
   this->write_(this->option_at(index));
-  this->publish_state(index);
 }
 #endif
 

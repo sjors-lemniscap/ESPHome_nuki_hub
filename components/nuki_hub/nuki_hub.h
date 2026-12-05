@@ -318,6 +318,16 @@ class NukiHubComponent : public Component, public SmartlockEventHandler {
   bool publish_int_(const char *suffix, int64_t value, bool retain = true);
   bool publish_json_(const char *suffix, JsonDocument &doc, bool retain = true);
   bool publish_hub_(const char *suffix, const std::string &payload, bool retain = true);
+
+  // A settings write is answered once the configuration was read back: a setting the device
+  // answered "success" to but did not keep is reported as "notApplied". "expected" holds the
+  // requested text of every setting of the command.
+  using SettingTexts = std::vector<std::pair<std::string, std::string>>;
+  void begin_config_verify_(std::shared_ptr<JsonDocument> result, const SettingTexts &expected);
+  void check_config_verify_(JsonObjectConst json);
+  void finish_config_verify_();
+  std::shared_ptr<JsonDocument> config_verify_result_;
+  SettingTexts config_verify_expected_;
   void subscribe_(const char *suffix, std::function<void(const std::string &)> &&callback);
   void subscribe_hub_(const char *suffix, std::function<void(const std::string &)> &&callback);
 
@@ -654,6 +664,9 @@ bool parse_date_time(const std::string &text, uint16_t *out);
 bool parse_time_of_day(const std::string &text, uint8_t *out);
 /// A JSON value as text, whether it was sent as a string or a number
 std::string as_text(JsonVariantConst value);
+// Whether a setting read back from the device is the one that was written. Texts that cannot
+// be compared (a number against a name) count as the same.
+bool same_setting(const std::string &written, const std::string &read);
 bool is_number(const std::string &text);
 /// The "requestId" of a JSON command, empty if it has none
 std::string request_id(const std::string &payload);

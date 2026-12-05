@@ -617,6 +617,7 @@ Operation NukiHubLock::make_config_operation() {
     return result;
   };
   op.done = [this](CmdResult result) {
+    this->finish_config_verify_();
     if (result != CmdResult::Success) {
       ESP_LOGW(TAG, "Invalid/Unexpected lock config and/or advanced config received, retrying in 10 seconds");
       this->set_timeout("config_retry", 10000, [this] { this->want_config_ = true; });
@@ -751,6 +752,7 @@ void NukiHubLock::handle_config_action(const std::string &payload) {
   const Config &c = this->config_;
   const AdvancedConfig &a = this->advanced_config_;
 
+  auto expected = std::make_shared<SettingTexts>();
   for (JsonPairConst pair : json.as<JsonObjectConst>()) {
     const std::string key = pair.key().c_str();
     const std::string text = util::as_text(pair.value());
@@ -758,6 +760,7 @@ void NukiHubLock::handle_config_action(const std::string &payload) {
       result[key] = text;
       continue;
     }
+    expected->emplace_back(key, text);
     if (text.empty()) {
       result[key] = "noValueSet";
       continue;
@@ -948,21 +951,19 @@ void NukiHubLock::handle_config_action(const std::string &payload) {
   // Results known so far travel with the writes, the last one publishes them all
   auto pending = std::make_shared<JsonDocument>(result);
   auto remaining = std::make_shared<size_t>(writes.size());
-  auto changed = std::make_shared<bool>(false);
   for (auto &write : writes) {
     Operation op;
     op.name = "write lock setting";
     op.step = std::move(write.step);
     const std::string key = write.key;
-    op.done = [this, key, pending, remaining, changed](CmdResult r) {
+    op.done = [this, key, pending, remaining, expected](CmdResult r) {
       (*pending)[key] = result_to_string(r);
-      *changed = *changed || r == CmdResult::Success;
       if (--(*remaining) > 0) {
         return;
       }
-      (*pending)["general"] = *changed ? "success" : "noChange";
-      this->publish_json_("/configuration/commandResult", *pending);
-      // The next command is compared with what the lock reports, not with what was true before
+      // Answered after the read below: with what the lock reports, not with what was sent.
+      // The next command is compared with that as well.
+      this->begin_config_verify_(pending, *expected);
       this->want_config_ = true;
       this->enqueue(this->make_config_operation(), true);
     };
