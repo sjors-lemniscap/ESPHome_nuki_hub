@@ -2018,14 +2018,14 @@ void NukiHubComponent::publish_discovery_(uint32_t nuki_id, const std::string &n
     this->describe_for_discovery(json);
   });
   announce("binary_sensor", "battery_critical", [&](JsonObject json) {
-    json["name"] = "Battery low";
+    json["name"] = "Battery";
     json["device_class"] = "battery";
     json["entity_category"] = "diagnostic";
     json["state_topic"] = base + "/battery/basicJson";
     json["value_template"] = "{{ 'ON' if value_json.critical | int == 1 else 'OFF' }}";
   });
   announce("binary_sensor", "keypad_battery_critical", [&](JsonObject json) {
-    json["name"] = "Keypad battery low";
+    json["name"] = "Keypad battery";
     json["device_class"] = "battery";
     json["entity_category"] = "diagnostic";
     json["state_topic"] = base + "/battery/basicJson";
@@ -2044,7 +2044,7 @@ void NukiHubComponent::publish_discovery_(uint32_t nuki_id, const std::string &n
     });
     // Off by default: the flag is there for every lock, a door sensor is not
     announce("binary_sensor", "door_sensor_battery_critical", [&](JsonObject json) {
-      json["name"] = "Door sensor battery low";
+      json["name"] = "Door sensor battery";
       json["device_class"] = "battery";
       json["entity_category"] = "diagnostic";
       json["enabled_by_default"] = false;
