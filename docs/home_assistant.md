@@ -141,6 +141,7 @@ binary_sensor:
       - topic: /battery/basicJson
         key: charging
         name: Battery charging
+        device_class: battery_charging
 ```
 
 ### Settings
