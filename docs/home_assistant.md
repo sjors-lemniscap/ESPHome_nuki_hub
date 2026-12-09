@@ -7,7 +7,8 @@ The ways a `nuki_hub` device shows up in Home Assistant, and the automations on 
 Three ways, which can be combined:
 
 - **MQTT discovery** (`homeassistant_discovery: true`): a lock, battery and ring binary
-  sensors, signal, state, last user and keypad entry count, announced below `homeassistant/`.
+  sensors, for a Smart Lock also battery level and charging, signal, state, last user and
+  keypad entry count, announced below `homeassistant/`.
 - **ESPHome API**: `lock`, `binary_sensor`, `sensor` and `text_sensor` platforms. Besides
   the entities they name, each takes `topics:`, a list of entities that follow anything the
   device publishes (see below).

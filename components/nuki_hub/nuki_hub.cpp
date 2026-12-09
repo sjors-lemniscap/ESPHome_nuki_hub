@@ -2031,6 +2031,25 @@ void NukiHubComponent::publish_discovery_(uint32_t nuki_id, const std::string &n
     json["state_topic"] = base + "/battery/basicJson";
     json["value_template"] = "{{ 'ON' if value_json.keypadCritical | int == 1 else 'OFF' }}";
   });
+  if (strcmp(this->kind(), "opener") != 0) {
+    // Only a Smart Lock reports a level and whether it charges
+    announce("sensor", "battery_level", [&](JsonObject json) {
+      json["name"] = "Battery level";
+      json["device_class"] = "battery";
+      json["state_class"] = "measurement";
+      json["unit_of_measurement"] = "%";
+      json["entity_category"] = "diagnostic";
+      json["state_topic"] = base + "/battery/basicJson";
+      json["value_template"] = "{{ value_json.level }}";
+    });
+    announce("binary_sensor", "battery_charging", [&](JsonObject json) {
+      json["name"] = "Battery charging";
+      json["device_class"] = "battery_charging";
+      json["entity_category"] = "diagnostic";
+      json["state_topic"] = base + "/battery/basicJson";
+      json["value_template"] = "{{ 'ON' if value_json.charging | int == 1 else 'OFF' }}";
+    });
+  }
   if (this->has_ring()) {
     announce("binary_sensor", "ring", [&](JsonObject json) {
       json["name"] = "Ring";
