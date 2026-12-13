@@ -367,6 +367,10 @@ void NukiHubLock::loop() {
     this->door_report_pending_ = false;
     this->door_report_queued_ = true;
     const bool open = this->door_report_open_owed_ || this->door_report_open_;
+    // The lock holds the latch back until it hears the door open, so only the first report
+    // of a door that just opened goes before queued commands. Its retries, a closed door and
+    // the reports that catch the lock up wait their turn.
+    const bool urgent = this->door_report_open_owed_ && this->door_report_failing_since_ == 0;
     Operation op;
     op.name = "report door sensor";
     op.step = [this, open] { return this->nuki_lock_.report_door_sensor_state(open); };
@@ -403,8 +407,7 @@ void NukiHubLock::loop() {
         this->door_report_open_owed_ = false;
       }
     };
-    // Before queued commands: the lock holds the latch back until it hears the door open
-    this->enqueue(std::move(op), true);
+    this->enqueue(std::move(op), urgent);
   }
 #endif
   if (!this->hybrid_) {
