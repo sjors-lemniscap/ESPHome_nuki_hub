@@ -169,8 +169,22 @@ Operation NukiHubComponent::make_keypad_config_operation_() {
   return op;
 }
 
-// {"ledBrightness": 3}: any of ledBrightness, batteryType, buttonMode and lockAction. The
-// device takes all four at once, so the ones not named are written as they were just read.
+// The settings of a Keypad 2 as entities: read from keypad/configJson, written through
+// keypad/configAction. The numbers have no names in the protocol.
+std::vector<NukiHubComponent::DiscoverySetting> NukiHubComponent::extra_settings() const {
+  return {
+      {"ledBrightness", "Keypad LED brightness", false, 0, 5, {}, "keypad_led_brightness", "/keypad/configJson", "/keypad/configAction", NEEDS_KEYPAD, true, "mdi:brightness-6"},
+      {"batteryType", "Keypad battery type", false, 0, 2, {}, "keypad_battery_type", "/keypad/configJson", "/keypad/configAction", NEEDS_KEYPAD, false, "mdi:battery-sync"},
+      {"buttonMode", "Keypad button mode", false, 0, 1, {}, "keypad_button_mode", "/keypad/configJson", "/keypad/configAction", NEEDS_KEYPAD, false, "mdi:gesture-tap-button"},
+      {"lockAction", "Keypad lock action", false, 0, 4, {}, "keypad_lock_action", "/keypad/configJson", "/keypad/configAction", NEEDS_KEYPAD, false, "mdi:lock-open-variant"},
+      {"theftDetection", "Keypad theft detection", false, 0, 0, {}, "keypad_theft_detection", "/keypad/configJson", "/keypad/configAction", NEEDS_KEYPAD, true, "mdi:shield-lock"},
+  };
+}
+
+// {"ledBrightness": 3}: any of ledBrightness, batteryType, buttonMode and lockAction, as a
+// number or as text. The device takes all four at once, so the ones not named are written as
+// they were just read. A Smart Lock whose keypad settings carry theftDetection also takes
+// theftDetection, nfcMode and nfcPollingInterval, and then gets all seven with every change.
 void NukiHubComponent::handle_keypad_config_action_(const std::string &payload) {
   const std::string request_id = util::request_id(payload);
   const uint32_t received_at = millis();
@@ -188,18 +202,23 @@ void NukiHubComponent::handle_keypad_config_action_(const std::string &payload) 
     answer("invalidJson");
     return;
   }
+  static const size_t SETTINGS = 7;
+  // The first four are the settings every Keypad 2 has
+  static const size_t BASIC = 4;
   struct Write {
     // -1: not named in the command
-    int16_t values[4] = {-1, -1, -1, -1};
+    int16_t values[SETTINGS] = {-1, -1, -1, -1, -1, -1, -1};
+    bool extended = false;
     uint8_t stage = 0;
     Keypad2Config current{};
-    NewKeypad2Config wanted{};
+    NewKeypad2ConfigExtended wanted{};
     const char *verdict = nullptr;
   };
   auto write = std::make_shared<Write>();
-  static const char *const KEYS[4] = {"ledBrightness", "batteryType", "buttonMode", "lockAction"};
-  static const uint8_t HIGHEST[4] = {5, 255, 1, 4};
-  for (size_t i = 0; i < 4; i++) {
+  static const char *const KEYS[SETTINGS] = {"ledBrightness", "batteryType",        "buttonMode",    "lockAction",
+                                             "nfcMode",       "nfcPollingInterval", "theftDetection"};
+  static const uint8_t HIGHEST[SETTINGS] = {5, 255, 1, 4, 255, 255, 1};
+  for (size_t i = 0; i < SETTINGS; i++) {
     JsonVariantConst value = json[KEYS[i]];
     if (value.isNull()) {
       continue;
@@ -210,6 +229,7 @@ void NukiHubComponent::handle_keypad_config_action_(const std::string &payload) 
       return;
     }
     write->values[i] = strtoul(text.c_str(), nullptr, 10);
+    write->extended = write->extended || i >= BASIC;
   }
   if (!this->is_paired()) {
     answer("notPaired");
@@ -235,11 +255,21 @@ void NukiHubComponent::handle_keypad_config_action_(const std::string &payload) 
       if (result != CmdResult::Success) {
         return result;
       }
-      uint8_t *const wanted[4] = {&write->wanted.ledBrightness, &write->wanted.batteryType, &write->wanted.buttonMode,
-                                  &write->wanted.lockAction};
-      const uint8_t current[4] = {write->current.ledBrightness, write->current.batteryType, write->current.buttonMode,
-                                  write->current.lockAction};
-      for (size_t i = 0; i < 4; i++) {
+      // The three newer settings exist on a Smart Lock that reports them, nowhere else
+      const bool reported = strcmp(this->kind(), "lock") == 0 && write->current.theftDetection != 255;
+      if (write->extended && !reported) {
+        write->verdict = "notSupported";
+        return CmdResult::Failed;
+      }
+      uint8_t *const wanted[SETTINGS] = {&write->wanted.basic.ledBrightness, &write->wanted.basic.batteryType,
+                                         &write->wanted.basic.buttonMode,    &write->wanted.basic.lockAction,
+                                         &write->wanted.nfcMode,             &write->wanted.nfcPollingInterval,
+                                         &write->wanted.theftDetection};
+      const uint8_t current[SETTINGS] = {write->current.ledBrightness, write->current.batteryType,
+                                         write->current.buttonMode,    write->current.lockAction,
+                                         write->current.nfcMode,       write->current.nfcPollingInterval,
+                                         write->current.theftDetection};
+      for (size_t i = 0; i < (reported ? SETTINGS : BASIC); i++) {
         *wanted[i] = write->values[i] >= 0 ? (uint8_t) write->values[i] : current[i];
         if (*wanted[i] > HIGHEST[i]) {
           // A value the device itself reported and would not take back
@@ -247,10 +277,11 @@ void NukiHubComponent::handle_keypad_config_action_(const std::string &payload) 
           return CmdResult::Failed;
         }
       }
-      write->stage = 1;
+      write->stage = reported ? 2 : 1;
       return CmdResult::Working;
     }
-    return this->ble()->set_keypad2_config(write->wanted);
+    return write->stage == 2 ? this->ble()->set_keypad2_config(write->wanted)
+                             : this->ble()->set_keypad2_config(write->wanted.basic);
   };
   op.done = [this, write, request_id, received_at](CmdResult result) {
     ESP_LOGI(TAG, "%s keypad settings change: %s", this->kind(),

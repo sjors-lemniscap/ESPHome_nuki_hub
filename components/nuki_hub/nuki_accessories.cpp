@@ -423,6 +423,21 @@ CmdResult NukiBle::set_keypad2_config(NewKeypad2Config newKeypad2Config) {
   return this->execute_action(action);
 }
 
+CmdResult NukiBle::set_keypad2_config(NewKeypad2ConfigExtended newKeypad2Config) {
+  if (newKeypad2Config.basic.ledBrightness > 5 || newKeypad2Config.basic.buttonMode > 1 ||
+      newKeypad2Config.basic.lockAction > 4 || newKeypad2Config.theftDetection > 1) {
+    return CmdResult::Failed;
+  }
+  NukiAction action;
+
+  action.cmdType = CommandType::CommandWithChallengeAndPin;
+  action.command = Command::SetKeypad2Config;
+  memcpy(action.payload, &newKeypad2Config, sizeof(NewKeypad2ConfigExtended));
+  action.payloadLen = sizeof(NewKeypad2ConfigExtended);
+
+  return this->execute_action(action);
+}
+
 CmdResult NukiLock::get_accessory_info(const uint8_t accessoryType) {
   return this->request_accessory_info(accessoryType, nullptr);
 }

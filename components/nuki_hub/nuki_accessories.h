@@ -138,6 +138,15 @@ struct __attribute__((packed)) NewKeypad2Config {
   uint8_t lockAction = 0;     // 0 to 4
 };
 
+/// What SetKeypad2Config takes from a Smart Lock whose Keypad2Config carried the newer
+/// settings (theftDetection is not 255): the four and these three. An Opener takes the four.
+struct __attribute__((packed)) NewKeypad2ConfigExtended {
+  NewKeypad2Config basic;
+  uint8_t nfcMode = 0;             // as read from Keypad2Config
+  uint8_t nfcPollingInterval = 0;  // as read from Keypad2Config
+  uint8_t theftDetection = 0;      // 1: the keypad refuses unknown users once it was moved
+};
+
 struct __attribute__((packed)) AccessoryInfo {
   uint16_t dateYear = 0;
   uint8_t dateMonth = 0;

@@ -29,6 +29,11 @@ SETTINGS = {
     "electric_strike_delay": ("electricStrikeDelay", 0, 30000),
     "electric_strike_duration": ("electricStrikeDuration", 1000, 30000),
     "doorbell_suppression_duration": ("doorbellSuppressionDuration", 500, 10000),
+    # Keypad 2, either device: the settings of keypad/configJson, see extra_settings()
+    "keypad_led_brightness": ("keypad_led_brightness", 0, 5),
+    "keypad_battery_type": ("keypad_battery_type", 0, 2),
+    "keypad_button_mode": ("keypad_button_mode", 0, 1),
+    "keypad_lock_action": ("keypad_lock_action", 0, 4),
 }
 
 CONFIG_SCHEMA = cv.Schema(

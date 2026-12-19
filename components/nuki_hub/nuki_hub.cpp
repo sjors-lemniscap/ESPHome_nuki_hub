@@ -402,6 +402,12 @@ bool NukiHubComponent::setting_info(const std::string &key, DiscoverySetting &ou
       return true;
     }
   }
+  for (auto &setting : this->extra_settings()) {
+    if (key == setting.id()) {
+      out = setting;
+      return true;
+    }
+  }
   return false;
 }
 
@@ -1957,10 +1963,6 @@ void NukiHubComponent::publish_keypad_entry_discovery_(uint16_t code_id, const s
 static const char *const KEYPAD_INFO_SENSORS[] = {"keypad_battery_voltage", "keypad_temperature",
                                                   "keypad_firmware_version"};
 
-// What an entity needs to make sense. Without it the entity is taken back; one that needs a
-// Smart Lock is never announced for an Opener.
-enum : uint8_t { NEEDS_KEYPAD = 1, NEEDS_LOCK = 8 };
-
 uint8_t NukiHubComponent::discovery_presence_now_() const {
   return (this->has_keypad() ? NEEDS_KEYPAD : 0) | (strcmp(this->kind(), "lock") == 0 ? NEEDS_LOCK : 0);
 }
@@ -1989,6 +1991,10 @@ static const DiscoveryEntity EXTRA_ENTITIES[] = {
     {"sensor", "keypad_last_error", "Keypad last error", "/keypad/lastErrorJson",
      "{{ value_json.time }} (source {{ value_json.errorSource }})", NEEDS_KEYPAD | NEEDS_LOCK, true,
      "mdi:alert-circle", nullptr, nullptr, nullptr},
+    // A change of the keypad's settings the device has not passed on to the keypad yet
+    {"binary_sensor", "keypad_update_pending", "Keypad settings update pending", "/keypad/configJson",
+     "{{ 'ON' if value_json.updatePending | int == 1 else 'OFF' }}", NEEDS_KEYPAD, false, nullptr, nullptr, nullptr,
+     nullptr},
 };
 
 void NukiHubComponent::publish_discovery_(uint32_t nuki_id, const std::string &name, const std::string &firmware) {
@@ -2271,17 +2277,40 @@ void NukiHubComponent::publish_discovery_(uint32_t nuki_id, const std::string &n
       }
     });
   }
-  // Settings: read from the configuration topics, written through configuration/action
-  for (const auto &setting : this->discovery_settings()) {
+  // Settings: read from the configuration topics, written through configuration/action.
+  // Those of an accessory have topics of their own and are taken back without it.
+  auto announce_setting = [&](const DiscoverySetting &setting) {
     const bool number = setting.max > setting.min;
     const bool select = !setting.options.empty();
-    announce(select ? "select" : (number ? "number" : "switch"), setting.key, [&](JsonObject json) {
+    const char *component = select ? "select" : (number ? "number" : "switch");
+    if ((setting.needs & NEEDS_LOCK) != 0 && (present & NEEDS_LOCK) == 0) {
+      return;
+    }
+    if ((setting.needs & ~present) != 0) {
+      retract(component, setting.id());
+      return;
+    }
+    announce(component, setting.id(), [&](JsonObject json) {
       const std::string key = setting.key;
       json["name"] = setting.name;
       json["entity_category"] = "config";
-      json["state_topic"] = base + (setting.advanced ? "/configuration/advancedJson" : "/configuration/basicJson");
-      json["value_template"] = "{{ value_json." + key + " }}";
-      json["command_topic"] = base + "/configuration/action";
+      if (setting.state_topic != nullptr) {
+        json["state_topic"] = base + setting.state_topic;
+        // Not every device reports every one of these
+        json["value_template"] = "{{ value_json." + key + " | default('') }}";
+      } else {
+        json["state_topic"] =
+            base + (setting.advanced ? "/configuration/advancedJson" : "/configuration/basicJson");
+        json["value_template"] = "{{ value_json." + key + " }}";
+      }
+      json["command_topic"] =
+          base + (setting.command_topic != nullptr ? setting.command_topic : "/configuration/action");
+      if (!setting.enabled) {
+        json["enabled_by_default"] = false;
+      }
+      if (setting.icon != nullptr) {
+        json["icon"] = setting.icon;
+      }
       if (select) {
         JsonArray options = json["options"].to<JsonArray>();
         for (const char *option : setting.options) {
@@ -2300,6 +2329,12 @@ void NukiHubComponent::publish_discovery_(uint32_t nuki_id, const std::string &n
         json["payload_off"] = "{\"" + key + "\":\"0\"}";
       }
     });
+  };
+  for (const auto &setting : this->discovery_settings()) {
+    announce_setting(setting);
+  }
+  for (const auto &setting : this->extra_settings()) {
+    announce_setting(setting);
   }
   this->discovery_at_ = millis();
   this->discovery_pending_ = more;

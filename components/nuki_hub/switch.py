@@ -13,7 +13,8 @@ NukiHubPairingModeSwitch = nuki_hub_ns.class_("NukiHubPairingModeSwitch", switch
 
 CONF_PAIRING_MODE = "pairing_mode"
 
-# YAML key: key of the configuration topics. The Smart Lock keys are those of ESPHome Nuki Lock.
+# YAML key: key of the configuration topics, or the name of a setting outside them (see
+# extra_settings()). The Smart Lock keys are those of ESPHome Nuki Lock.
 SETTINGS = {
     # Smart Lock
     "bluetooth_pairing_enabled": "pairingEnabled",
@@ -41,6 +42,8 @@ SETTINGS = {
     "random_electric_strike_delay": "randomElectricStrikeDelay",
     # Both
     "button_enabled": "buttonEnabled",
+    # Keypad 2 on a Smart Lock, and only if keypad/configJson has theftDetection
+    "keypad_theft_detection": "keypad_theft_detection",
 }
 
 CONFIG_SCHEMA = cv.Schema(

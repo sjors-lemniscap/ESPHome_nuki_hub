@@ -21,6 +21,7 @@ STRUCTS = {
     "AccessoryInfo": "nuki_accessories.h",
     "Keypad2Config": "nuki_accessories.h",
     "NewKeypad2Config": "nuki_accessories.h",
+    "NewKeypad2ConfigExtended": "nuki_accessories.h",
     "FingerprintEntry": "nuki_accessories.h",
     "GeneralStatistics": "nuki_ble_constants.h",
     "DailyStatistics": "nuki_ble_constants.h",
@@ -70,6 +71,11 @@ int main() {
     static_assert(sizeof(NewKeypad2Config) == 4);
     static_assert(offsetof(NewKeypad2Config, ledBrightness) == 0 && offsetof(NewKeypad2Config, batteryType) == 1);
     static_assert(offsetof(NewKeypad2Config, buttonMode) == 2 && offsetof(NewKeypad2Config, lockAction) == 3);
+    // And from a lock that reports the newer settings: those four, nfcMode, nfcPollingInterval, theftDetection
+    static_assert(sizeof(NewKeypad2ConfigExtended) == 7);
+    static_assert(offsetof(NewKeypad2ConfigExtended, basic) == 0 && offsetof(NewKeypad2ConfigExtended, nfcMode) == 4);
+    static_assert(offsetof(NewKeypad2ConfigExtended, nfcPollingInterval) == 5);
+    static_assert(offsetof(NewKeypad2ConfigExtended, theftDetection) == 6);
     const uint8_t data[] = {1, 3, 2, 1, 4, 1, 20, 0};
     assert(form(json_form::keypad2_config, received<Keypad2Config>(data, 5)) ==
            R"({"updatePending":1,"ledBrightness":3,"batteryType":2,"buttonMode":1,"lockAction":4})");
@@ -224,6 +230,18 @@ class KeypadDiscovery(unittest.TestCase):
             self.assertEqual(source.count(f'announce("sensor", "{name}"'), 1, name)
         self.assertIn("for (const char *object : KEYPAD_INFO_SENSORS) {\n      retract(\"sensor\", object);", source)
 
+    def test_keypad_settings(self):
+        self.assertEqual(discovery_entities()["keypad_update_pending"],
+                         ("binary_sensor", "/keypad/configJson", "NEEDS_KEYPAD"))
+        # Every setting the command takes is one keypad/configJson has, in the order of the write
+        source = (COMPONENT / "nuki_hub_accessories.cpp").read_text()
+        keys = re.findall(r'"(\w+)"', re.search(r"KEYS\[SETTINGS\] = \{(.*?)\};", source, re.S).group(1))
+        self.assertEqual(keys, ["ledBrightness", "batteryType", "buttonMode", "lockAction", "nfcMode",
+                                "nfcPollingInterval", "theftDetection"])
+        for key in keys:
+            self.assertIn(f'json["{key}"] = config.{key};', source)
+        self.assertIn('"notSupported"', source)
+
 
 def discovery_entities():
     """object -> (component, topic, needs) of the entities that only read a topic"""
@@ -266,10 +284,11 @@ class ActivityLog(unittest.TestCase):
                          ("sensor", "/keypad/lastTheftDetection", "NEEDS_KEYPAD | NEEDS_LOCK"))
         self.assertEqual(entities["keypad_last_error"],
                          ("sensor", "/keypad/lastErrorJson", "NEEDS_KEYPAD | NEEDS_LOCK"))
-        # The topics are written where the entities read them
-        published = "".join((COMPONENT / file).read_text() for file in ("nuki_hub.cpp", "nuki_hub_lock.cpp"))
-        for _, topic, _ in entities.values():
-            self.assertIn(f'("{topic}"', published, topic)
+
+    def test_entities_read_topics_that_are_published(self):
+        published = "".join(path.read_text() for path in sorted(COMPONENT.glob("nuki_hub*.cpp")))
+        for name, (_, topic, _) in discovery_entities().items():
+            self.assertTrue(f'("{topic}"' in published, f"{name}: nothing publishes {topic}")
 
 
 if __name__ == "__main__":

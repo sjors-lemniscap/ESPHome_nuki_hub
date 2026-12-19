@@ -167,6 +167,8 @@ switch:
       name: "Lock logging_enabled"
     button_enabled:
       name: "Lock button_enabled"
+    keypad_theft_detection:
+      name: "Lock keypad_theft_detection"
   - platform: nuki_hub
     nuki_hub_id: opener
     pairing_mode:
@@ -203,6 +205,14 @@ number:
       name: "Lock single_locked_position_offset"
     unlocked_to_locked_transition_offset:
       name: "Lock unlocked_to_locked_transition_offset"
+    keypad_led_brightness:
+      name: "Lock keypad_led_brightness"
+    keypad_battery_type:
+      name: "Lock keypad_battery_type"
+    keypad_button_mode:
+      name: "Lock keypad_button_mode"
+    keypad_lock_action:
+      name: "Lock keypad_lock_action"
   - platform: nuki_hub
     nuki_hub_id: opener
     doorbell_suppression_duration:
@@ -215,6 +225,10 @@ number:
       name: "Opener rto_timeout"
     sound_level:
       name: "Opener sound_level"
+    keypad_led_brightness:
+      name: "Opener keypad_led_brightness"
+    keypad_lock_action:
+      name: "Opener keypad_lock_action"
 
 select:
   - platform: nuki_hub

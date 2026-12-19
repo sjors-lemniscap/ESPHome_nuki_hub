@@ -14,14 +14,20 @@ bool NukiHubSettingBase::attach_(NukiHubComponent::DiscoverySetting &setting,
     ESP_LOGE(TAG, "A Nuki %s has no setting '%s'", this->parent_->kind(), this->key_);
     return false;
   }
-  const char *key = this->key_;
-  this->parent_->add_json_listener(setting.advanced ? "/configuration/advancedJson" : "/configuration/basicJson",
-                                   [key, on_value = std::move(on_value)](JsonObjectConst json) {
-                                     JsonVariantConst value = json[key];
-                                     if (!value.isNull()) {
-                                       on_value(value);
-                                     }
-                                   });
+  // Both point into the program's constants
+  const char *key = this->json_key_ = setting.key;
+  if (setting.command_topic != nullptr) {
+    this->command_topic_ = setting.command_topic;
+  }
+  const char *state_topic = setting.state_topic != nullptr
+                                ? setting.state_topic
+                                : (setting.advanced ? "/configuration/advancedJson" : "/configuration/basicJson");
+  this->parent_->add_json_listener(state_topic, [key, on_value = std::move(on_value)](JsonObjectConst json) {
+    JsonVariantConst value = json[key];
+    if (!value.isNull()) {
+      on_value(value);
+    }
+  });
   return true;
 }
 
@@ -29,11 +35,11 @@ bool NukiHubSettingBase::attach_(NukiHubComponent::DiscoverySetting &setting,
 // and the entity shows what the device reports then.
 void NukiHubSettingBase::write_(const std::string &value) {
   std::string payload = "{\"";
-  payload += this->key_;
+  payload += this->json_key_;
   payload += "\":\"";
   payload += value;
   payload += "\"}";
-  this->parent_->command("/configuration/action", payload);
+  this->parent_->command(this->command_topic_, payload);
 }
 
 #ifdef USE_SWITCH

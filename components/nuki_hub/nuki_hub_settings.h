@@ -19,7 +19,8 @@ namespace esphome::nuki_hub {
 
 // The settings of a Nuki device as entities of the ESPHome API. Each follows one key of the
 // configuration topics and writes through configuration/action, like a client on MQTT does;
-// its range or choices come from the same table Home Assistant's MQTT discovery uses.
+// its range or choices come from the same table Home Assistant's MQTT discovery uses. The
+// settings of an accessory (a Keypad 2) follow and write the topics of that accessory.
 
 class NukiHubSettingBase {
  public:
@@ -32,7 +33,11 @@ class NukiHubSettingBase {
   void write_(const std::string &value);
 
   NukiHubComponent *parent_{nullptr};
+  /// What the setting is looked up by
   const char *key_{""};
+  /// Where it is written, known once it was looked up
+  const char *json_key_{""};
+  const char *command_topic_{"/configuration/action"};
 };
 
 #ifdef USE_SWITCH

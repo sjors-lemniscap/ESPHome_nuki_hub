@@ -158,6 +158,9 @@ the device (LED, button, sounds, timeouts, button and fob actions; for a Smart L
 lock, night mode, durations, fob and button actions, battery type and motor speed). They read `configuration/basicJson` and
 `configuration/advancedJson` and write through `configuration/action`.
 
+The settings of a Keypad 2 are announced too, when the device has a keypad: they read
+`keypad/configJson` and write through `keypad/configAction`, which needs `keypad_control`.
+
 Without a broker the same settings are entities of the ESPHome API. Add the ones you want
 with a name; a key the device type does not have is reported in the log and stays unavailable.
 
@@ -199,8 +202,8 @@ button:
 
 | Platform | Smart Lock | Opener | Both |
 | --- | --- | --- | --- |
-| `switch` | `bluetooth_pairing_enabled`, `auto_unlatch`, `led_enabled`, `night_mode_enabled`, `night_mode_auto_lock_enabled`, `night_mode_auto_unlock_disabled`, `night_mode_immediate_lock_on_start_enabled`, `auto_lock_enabled`, `auto_unlock_disabled`, `immediate_auto_lock_enabled`, `auto_update_enabled`, `logging_enabled`, `single_lock_enabled`, `dst_mode_enabled`, `auto_battery_type_detection_enabled`, `slow_speed_during_night_mode_enabled`, `detached_cylinder_enabled` | `led_flash_enabled`, `sound_confirmation`, `disable_rto_after_ring`, `random_electric_strike_delay` | `pairing_mode`, `button_enabled` |
-| `number` | `led_brightness`, `timezone_offset`, `lock_n_go_timeout`, `auto_lock_timeout`, `unlatch_duration`, `unlocked_position_offset`, `locked_position_offset`, `single_locked_position_offset`, `unlocked_to_locked_transition_offset` | `sound_level`, `rto_timeout`, `electric_strike_delay`, `electric_strike_duration`, `doorbell_suppression_duration` | |
+| `switch` | `bluetooth_pairing_enabled`, `auto_unlatch`, `led_enabled`, `night_mode_enabled`, `night_mode_auto_lock_enabled`, `night_mode_auto_unlock_disabled`, `night_mode_immediate_lock_on_start_enabled`, `auto_lock_enabled`, `auto_unlock_disabled`, `immediate_auto_lock_enabled`, `auto_update_enabled`, `logging_enabled`, `single_lock_enabled`, `dst_mode_enabled`, `auto_battery_type_detection_enabled`, `slow_speed_during_night_mode_enabled`, `detached_cylinder_enabled`, `keypad_theft_detection` | `led_flash_enabled`, `sound_confirmation`, `disable_rto_after_ring`, `random_electric_strike_delay` | `pairing_mode`, `button_enabled` |
+| `number` | `led_brightness`, `timezone_offset`, `lock_n_go_timeout`, `auto_lock_timeout`, `unlatch_duration`, `unlocked_position_offset`, `locked_position_offset`, `single_locked_position_offset`, `unlocked_to_locked_transition_offset` | `sound_level`, `rto_timeout`, `electric_strike_delay`, `electric_strike_duration`, `doorbell_suppression_duration` | `keypad_led_brightness`, `keypad_battery_type`, `keypad_button_mode`, `keypad_lock_action` (Keypad 2) |
 | `select` | `timezone`, `advertising_mode`, `battery_type`, `motor_speed` | `sound_ring`, `sound_open`, `sound_rto`, `sound_cm`, `doorbell_suppression` | `single_button_press_action`, `double_button_press_action`, `fob_action_1` to `3` |
 | `button` | `request_calibration` | | `unpair`, `reboot` (the Nuki device), `query_state`, `query_config`, `query_battery`, `query_keypad` |
 
@@ -224,6 +227,10 @@ back.
 | Last firmware update | sensor | `info/lastFirmwareUpdateJson`: version and time | |
 | Keypad last theft detection | sensor | `keypad/lastTheftDetection` | a Smart Lock with a keypad |
 | Keypad last error | sensor | `keypad/lastErrorJson`: time and error source | a Smart Lock with a keypad |
+| Keypad LED brightness (0 to 5) | number | `keypad/configJson`, writes `keypad/configAction` | a keypad (a Keypad 2 has these settings) |
+| Keypad battery type (0 to 2), Keypad button mode (0 or 1), Keypad lock action (0 to 4) | number, disabled until enabled in Home Assistant | the same | a keypad |
+| Keypad theft detection | switch | the same; stays unknown on a device whose `keypad/configJson` has no `theftDetection` | a keypad |
+| Keypad settings update pending | binary sensor, disabled until enabled | `keypad/configJson` | a keypad |
 
 The three from the activity log stay unknown until the log holds such an entry that was not
 published before.

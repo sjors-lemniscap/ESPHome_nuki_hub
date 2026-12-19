@@ -37,6 +37,10 @@ inline ArduinoJson::Allocator *json_memory() { return json::heap_json_allocator(
 
 static const char *const NUKI_HUB_VERSION = "0.1.0";
 
+/// What an entity needs to make sense. Without it the entity is taken back in Home Assistant;
+/// one that needs a Smart Lock is never announced for an Opener.
+enum : uint8_t { NEEDS_KEYPAD = 1, NEEDS_LOCK = 8 };
+
 /// One unit of work on the Bluetooth link. `step` is called on every tick until it returns
 /// something other than CmdResult::Working, `done` once with the final result.
 struct Operation {
@@ -235,8 +239,22 @@ class NukiHubComponent : public Component, public SmartlockEventHandler {
     int32_t max;
     /// The choices of a select, by the names the configuration topics use
     std::vector<const char *> options{};
+    // The rest is for a setting outside the configuration topics (of the keypad, ...):
+    /// What the entity is called, as the key alone is not unique there
+    const char *object{nullptr};
+    /// The JSON topic the key is read from and the topic {"<key>":"<value>"} is written to
+    const char *state_topic{nullptr};
+    const char *command_topic{nullptr};
+    /// NEEDS_*: what the device must have for the setting to exist
+    uint8_t needs{0};
+    /// Whether Home Assistant shows the entity without being asked to
+    bool enabled{true};
+    const char *icon{nullptr};
+
+    const char *id() const { return this->object != nullptr ? this->object : this->key; }
   };
-  /// Looks a setting up by its key. False if this kind of device has no such setting.
+  /// Looks a setting up by its key, or by its entity name if it has one. False if this kind
+  /// of device has no such setting.
   bool setting_info(const std::string &key, DiscoverySetting &out) const;
   /// Called with every JSON object published on the topic `suffix` ("/configuration/basicJson")
   void add_json_listener(const std::string &suffix, std::function<void(JsonObjectConst)> &&callback) {
@@ -298,6 +316,8 @@ class NukiHubComponent : public Component, public SmartlockEventHandler {
   virtual bool has_ring() const { return false; }
   /// A setting announced to Home Assistant: a switch, a number when max > min, a select with options
   virtual std::vector<DiscoverySetting> discovery_settings() const { return {}; }
+  /// The settings outside the configuration topics: those of a Keypad 2 here
+  virtual std::vector<DiscoverySetting> extra_settings() const;
 
   // --- shared machinery -----------------------------------------------------------------
   void enqueue(Operation op, bool front = false);

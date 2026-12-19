@@ -299,6 +299,14 @@ class NukiBle : public esphome::esp32_ble_client::BLEClientBase {
     CmdResult set_keypad2_config(NewKeypad2Config newKeypad2Config);
 
     /**
+     * @brief Writes the Keypad 2 settings together with the three newer ones. Only for a Smart
+     * Lock whose Keypad2Config carries them (theftDetection is not 255).
+     *
+     * @param newKeypad2Config values out of range are refused with CmdResult::Failed
+     */
+    CmdResult set_keypad2_config(NewKeypad2ConfigExtended newKeypad2Config);
+
+    /**
     * @brief Delete a Keypad Entry
     *
     * @param id Id to be deleted
