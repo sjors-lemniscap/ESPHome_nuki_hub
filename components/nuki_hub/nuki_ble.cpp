@@ -23,6 +23,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cstddef>
 #include <vector>
 #include <cstdint>
 #include <cstring>
@@ -1749,6 +1750,23 @@ void NukiBle::handle_return_message(Command returnCode, unsigned char* data, uin
       print_buffer((uint8_t*)data, dataLen, false, "keypad_action", this->debug_nuki_hex_data_);
       break;
     }
+    case Command::AccessoryInfo : {
+      print_buffer((uint8_t*)data, dataLen, false, "accessory_info", this->debug_nuki_hex_data_);
+      // Up to the hardware revision it is always there; what older firmware leaves out stays 0
+      const size_t required = offsetof(AccessoryInfo, hardwareRevision) + sizeof(AccessoryInfo::hardwareRevision);
+      if (dataLen < required) {
+        ESP_LOGW(TAG, "Ignoring accessory info of %u bytes, at least %u expected", (unsigned) dataLen,
+                 (unsigned) required);
+        break;
+      }
+      this->accessory_info_ = AccessoryInfo();
+      memcpy(&this->accessory_info_, data, std::min<size_t>(dataLen, sizeof(this->accessory_info_)));
+      this->accessory_info_received_ = true;
+      if (this->debug_nuki_readable_data_) {
+        log_accessory_info(this->accessory_info_, true);
+      }
+      break;
+    }
     default:
       ESP_LOGE(TAG, "UNKNOWN RETURN COMMAND: %04x", (unsigned int)returnCode);
   }
@@ -1846,6 +1864,7 @@ void NukiBle::abort_command() {
   this->auth_entries_retrieval_state_ = EntryRetrievalState::Idle;
   this->auth_entries_request_sent_ = false;
   this->fingerprint_request_started_ = false;
+  this->accessory_info_request_started_ = false;
 }
 
 void NukiBle::set_event_handler(SmartlockEventHandler* handler) {

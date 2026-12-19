@@ -1142,6 +1142,8 @@ bool NukiHubComponent::start_next_operation_() {
     this->op_ = this->make_log_operation();
   } else if (this->want_battery_) {
     this->want_battery_ = false;
+    // What the device heard from a Keypad 2 is read together with the battery report
+    this->want_keypad_info_ = true;
     this->op_ = this->make_battery_operation();
   } else if (this->want_auth_) {
     this->want_auth_ = false;
@@ -1155,6 +1157,12 @@ bool NukiHubComponent::start_next_operation_() {
       return false;
     }
     this->op_ = this->make_time_control_operation();
+  } else if (this->want_keypad_info_ && this->config_valid()) {
+    this->want_keypad_info_ = false;
+    if (!this->has_keypad() || !this->pin_valid_) {
+      return false;
+    }
+    this->op_ = this->make_keypad_info_operation_();
   } else if (this->want_fingerprints_) {
     this->want_fingerprints_ = false;
     if (!this->pin_valid_) {
@@ -1896,6 +1904,10 @@ void NukiHubComponent::publish_keypad_entry_discovery_(uint16_t code_id, const s
 #endif
 }
 
+// The sensors read from keypad/infoJson: announced with a keypad, taken back without one
+static const char *const KEYPAD_INFO_SENSORS[] = {"keypad_battery_voltage", "keypad_temperature",
+                                                  "keypad_firmware_version"};
+
 void NukiHubComponent::publish_discovery_(uint32_t nuki_id, const std::string &name, const std::string &firmware) {
   if (nuki_id != this->discovery_nuki_id_ || firmware != this->discovery_firmware_) {
     this->discovery_cursor_ = 0;
@@ -1904,6 +1916,11 @@ void NukiHubComponent::publish_discovery_(uint32_t nuki_id, const std::string &n
   this->discovery_firmware_ = firmware;
   this->discovery_device_name_ = name.empty() ? std::string("Nuki ") + this->kind() : name;
 #ifdef USE_MQTT
+  if (this->discovery_published_ && this->discovery_keypad_ != this->has_keypad()) {
+    // A keypad was added or removed: its entities are announced or taken back
+    this->discovery_published_ = false;
+    this->discovery_cursor_ = 0;
+  }
   if (this->discovery_prefix_.empty() || this->discovery_published_ || mqtt::global_mqtt_client == nullptr ||
       !mqtt::global_mqtt_client->is_connected()) {
     return;
@@ -2004,6 +2021,20 @@ void NukiHubComponent::publish_discovery_(uint32_t nuki_id, const std::string &n
     const std::string topic = this->discovery_prefix_ + "/" + component + "/" + uid + "/" + object + "/config";
     this->send_(topic, out.c_str(), out.size(), true);
   };
+  // Takes an entity back: an empty retained message on its discovery topic
+  auto retract = [&](const char *component, const char *object) {
+    if (index++ < this->discovery_cursor_) {
+      return;
+    }
+    if (more || budget == 0 || this->outbox_.size() >= 16) {
+      more = true;
+      return;
+    }
+    budget--;
+    this->discovery_cursor_++;
+    const std::string topic = this->discovery_prefix_ + "/" + component + "/" + uid + "/" + object + "/config";
+    this->send_(topic, "", 0, true);
+  };
 
   announce("lock", "lock", [&](JsonObject json) {
     json["name"] = nullptr;
@@ -2031,6 +2062,39 @@ void NukiHubComponent::publish_discovery_(uint32_t nuki_id, const std::string &n
     json["state_topic"] = base + "/battery/basicJson";
     json["value_template"] = "{{ 'ON' if value_json.keypadCritical | int == 1 else 'OFF' }}";
   });
+  // From keypad/infoJson, which only a device with a keypad is asked for
+  const bool keypad = this->has_keypad();
+  if (keypad) {
+    announce("sensor", "keypad_battery_voltage", [&](JsonObject json) {
+      json["name"] = "Keypad battery voltage";
+      json["device_class"] = "voltage";
+      json["state_class"] = "measurement";
+      json["unit_of_measurement"] = "V";
+      json["entity_category"] = "diagnostic";
+      json["state_topic"] = base + "/keypad/infoJson";
+      json["value_template"] = "{{ value_json.batteryVoltage }}";
+    });
+    announce("sensor", "keypad_temperature", [&](JsonObject json) {
+      json["name"] = "Keypad temperature";
+      json["device_class"] = "temperature";
+      json["state_class"] = "measurement";
+      json["unit_of_measurement"] = "°C";
+      json["entity_category"] = "diagnostic";
+      json["state_topic"] = base + "/keypad/infoJson";
+      json["value_template"] = "{{ value_json.temperature }}";
+    });
+    announce("sensor", "keypad_firmware_version", [&](JsonObject json) {
+      json["name"] = "Keypad firmware version";
+      json["icon"] = "mdi:counter";
+      json["entity_category"] = "diagnostic";
+      json["state_topic"] = base + "/keypad/infoJson";
+      json["value_template"] = "{{ value_json.firmwareVersion }}";
+    });
+  } else {
+    for (const char *object : KEYPAD_INFO_SENSORS) {
+      retract("sensor", object);
+    }
+  }
   if (strcmp(this->kind(), "opener") != 0) {
     // Only a Smart Lock reports a level and whether it charges
     announce("sensor", "battery_level", [&](JsonObject json) {
@@ -2123,6 +2187,7 @@ void NukiHubComponent::publish_discovery_(uint32_t nuki_id, const std::string &n
     return;
   }
   this->discovery_published_ = true;
+  this->discovery_keypad_ = keypad;
   ESP_LOGI(TAG, "Announced the %s to Home Assistant on %s", this->kind(), this->discovery_prefix_.c_str());
 #endif
 }

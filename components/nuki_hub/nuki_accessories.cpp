@@ -328,16 +328,38 @@ CmdResult NukiBle::retrieve_fingerprint_entries() {
   return result;
 }
 
-CmdResult NukiLock::get_accessory_info(const uint8_t accessoryType) {
+CmdResult NukiBle::request_accessory_info(const uint8_t accessoryType, AccessoryInfo* retrievedAccessoryInfo) {
   NukiAction action;
-  unsigned char payload[1] = {0};
-  memcpy(payload, &accessoryType, 1);
 
   action.cmdType = CommandType::CommandWithChallengeAndPin;
   action.command = Command::RequestAccessoryInfo;
-  memcpy(action.payload, &payload, sizeof(payload));
-  action.payloadLen = sizeof(payload);
-  return this->execute_action(action);
+  action.payload[0] = accessoryType;
+  action.payloadLen = 1;
+
+  // Called once per tick until done: the mark of the record is cleared when the request starts only
+  if (!this->accessory_info_request_started_) {
+    this->accessory_info_received_ = false;
+    this->accessory_info_request_started_ = true;
+  }
+
+  CmdResult result = this->execute_action(action);
+  if (result != CmdResult::Working) {
+    this->accessory_info_request_started_ = false;
+  }
+  if (result == CmdResult::Success) {
+    // A device without that accessory completes the command without sending any data
+    if (!this->accessory_info_received_) {
+      return CmdResult::Failed;
+    }
+    if (retrievedAccessoryInfo != nullptr) {
+      memcpy(retrievedAccessoryInfo, &this->accessory_info_, sizeof(AccessoryInfo));
+    }
+  }
+  return result;
+}
+
+CmdResult NukiLock::get_accessory_info(const uint8_t accessoryType) {
+  return this->request_accessory_info(accessoryType, nullptr);
 }
 
 bool NukiLock::is_keypad_battery_critical() {

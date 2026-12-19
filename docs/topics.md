@@ -25,6 +25,7 @@ All below `<prefix>/opener` or `<prefix>/lock`. Topics in the "write" rows are s
 | `keypad/count` | read | their number |
 | `keypad/actionJson` | write | Names longer than 20 characters are cut off.  `{"action":"add","name":"...","code":345678,"enabled":1,"timeLimited":1,"allowedFrom":"2026-09-17 08:00:00","allowedUntil":"2026-09-17 10:00:00","allowedWeekdays":["mon","tue"],"allowedFromTime":"08:00","allowedUntilTime":"10:00"}`, `update` and `delete` with `codeId` |
 | `keypad/commandResultJson` | read | `success` or the reason it was refused |
+| `keypad/infoJson` | read | what the lock or opener last heard from a Keypad 2: `nukiId`, `type`, `firmwareVersion`, `hardwareRevision`, `batteryVoltage` (V), `temperature` and `lastUpdate`. Refreshed together with the battery report. Not published for a Keypad 1 (the device refuses the request) |
 | `authorization/json` | read | |
 | `authorization/action` | write | `update` and `delete` with `authId`. `add` (`name`, optional `type` app/bridge/fob/keypad, `sharedKey` as 64 hex characters, `remoteAllowed`) only with `authorization_add: true`, otherwise `addNotSupported`. A key made by the ESP32 is told once on `authorization/added`, not retained |
 | `authorization/commandResult` | read | |

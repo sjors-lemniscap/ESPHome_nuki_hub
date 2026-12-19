@@ -257,6 +257,17 @@ class NukiBle : public esphome::esp32_ble_client::BLEClientBase {
     void get_fingerprint_entries(std::vector<FingerprintEntry>* requestedFingerprintEntries);
 
     /**
+     * @brief Asks the lock or opener what it last heard from one of its accessories (a
+     * Keypad 2): firmware and hardware version, battery voltage, temperature. One step per
+     * call, like the other requests. A device without that accessory completes the command
+     * without sending the record: that is CmdResult::Failed.
+     *
+     * @param accessoryType see AccessoryType
+     * @param retrievedAccessoryInfo filled when the result is Success, may be nullptr
+     */
+    CmdResult request_accessory_info(uint8_t accessoryType, AccessoryInfo* retrievedAccessoryInfo);
+
+    /**
     * @brief Delete a Keypad Entry
     *
     * @param id Id to be deleted
@@ -802,6 +813,9 @@ class NukiBle : public esphome::esp32_ble_client::BLEClientBase {
     // up front - std::vector still avoids std::list's per-node allocations.
     std::vector<FingerprintEntry> list_of_fingerprint_entries_;
     bool fingerprint_request_started_ = false;
+    AccessoryInfo accessory_info_;
+    bool accessory_info_received_ = false;
+    bool accessory_info_request_started_ = false;
     esphome::FixedVector<AuthorizationEntry> list_of_authorization_entries_;
     AuthorizationIdType authorization_id_type_ = AuthorizationIdType::Bridge;
 };

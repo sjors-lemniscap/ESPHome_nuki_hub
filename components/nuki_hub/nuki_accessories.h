@@ -140,7 +140,14 @@ struct __attribute__((packed)) AccessoryInfo {
   uint8_t productVariantDifferentiator = 0;
   uint16_t mostRecentBatteryVoltage = 0;
   uint8_t mostRecentTemperature = 0;
-  //mostRecentEventData
+  // The last event, only sent by newer firmware: type 1 carries 4 bytes, type 2 carries 38
+  uint8_t mostRecentEventType = 0;
+  uint8_t mostRecentEventData[38] = {0};
+};
+
+/// What request_accessory_info() can be asked about. Only the Keypad 2 is known to answer.
+enum class AccessoryType : uint8_t {
+  Keypad2 = 0x05,
 };
 
 void log_new_keypad_entry(NewKeypadEntry newKeypadEntry, bool debug = false);

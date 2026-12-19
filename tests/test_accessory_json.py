@@ -1,0 +1,115 @@
+"""Host test for what is published about a Keypad 2: the records as the device sends them
+(sizes and offsets of the packed structs) and their JSON forms.
+
+Needs a C++ compiler and the ArduinoJson headers, see test_nuki_hub_util.py.
+"""
+import re
+import shutil
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+from test_nuki_hub_util import PRELUDE, find_arduinojson
+
+ROOT = Path(__file__).resolve().parents[1]
+COMPONENT = ROOT / "components/nuki_hub"
+
+# name -> header it is defined in
+STRUCTS = {
+    "AccessoryInfo": "nuki_accessories.h",
+}
+
+TESTS = r'''
+}  // namespace esphome::nuki_hub
+
+using namespace esphome::nuki_hub;
+
+template<typename T> static std::string form(void (*to_json)(const T &, JsonObject), const T &value) {
+  JsonDocument doc;
+  to_json(value, doc.to<JsonObject>());
+  std::string text;
+  serializeJson(doc, text);
+  return text;
+}
+
+// A record as it arrives: what the device left out stays at the default
+template<typename T> static T received(const uint8_t *data, size_t length) {
+  T value{};
+  memcpy(static_cast<void *>(&value), data, std::min(length, sizeof(T)));
+  return value;
+}
+
+int main() {
+  {
+    // date, id, type, firmware, hardware, variant, voltage, temperature, event type + 38 bytes
+    static_assert(offsetof(AccessoryInfo, accessoryNukiId) == 7);
+    static_assert(offsetof(AccessoryInfo, hardwareRevision) == 15);
+    static_assert(offsetof(AccessoryInfo, mostRecentBatteryVoltage) == 18);
+    static_assert(offsetof(AccessoryInfo, mostRecentEventType) == 21);
+    static_assert(sizeof(AccessoryInfo) == 60);
+    const uint8_t data[] = {0xEA, 0x07, 12, 19, 13, 30, 53, 0x78, 0x56, 0x34, 0x12, 5, 1, 9, 2, 3, 1, 7,
+                            0x7C, 0x15, 0xFB, 1, 1, 2, 3, 4};
+    const AccessoryInfo info = received<AccessoryInfo>(data, sizeof(data));
+    assert(form(json_form::accessory_info, info) ==
+           R"({"nukiId":305419896,"type":5,"firmwareVersion":"1.9.2","hardwareRevision":"3.1",)"
+           R"("batteryVoltage":5.5,"temperature":-5,"lastUpdate":"2026-12-19 13:30:53"})");
+    // Older firmware ends after the hardware revision
+    const AccessoryInfo early = received<AccessoryInfo>(data, 17);
+    assert(early.mostRecentBatteryVoltage == 0 && early.mostRecentEventType == 0);
+  }
+  puts("ok");
+  return 0;
+}
+'''
+
+
+def struct_source(name):
+    source = (COMPONENT / STRUCTS[name]).read_text()
+    match = re.search(r"struct __attribute__\(\(packed\)\) " + name + r" \{.*?\n\};\n", source, re.S)
+    assert match, name
+    return match.group(0)
+
+
+def region(file, start_text, end_text):
+    source = (COMPONENT / file).read_text()
+    start = source.index(start_text)
+    return source[start : source.index(end_text, start) + len(end_text)] + "\n"
+
+
+class AccessoryJsonTests(unittest.TestCase):
+    def test_forms(self):
+        compiler = shutil.which("c++")
+        include = find_arduinojson()
+        if compiler is None or include is None:
+            self.skipTest("needs a C++ compiler and the ArduinoJson headers")
+        source = "#include <cstddef>\n" + PRELUDE
+        source += "".join(struct_source(name) for name in STRUCTS)
+        source += region("nuki_hub.cpp", "namespace util {", "}  // namespace util")
+        source += region("nuki_hub_accessories.cpp", "namespace json_form {", "}  // namespace json_form")
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "accessory_test.cpp"
+            path.write_text(source + TESTS)
+            binary = Path(directory) / "accessory_test"
+            build = subprocess.run(
+                [compiler, "-std=gnu++20", "-Wall", "-Wextra", "-Werror", "-I", include, str(path), "-o", str(binary)],
+                capture_output=True, text=True,
+            )
+            self.assertEqual(build.returncode, 0, build.stderr[-3000:])
+            run = subprocess.run([str(binary)], capture_output=True, text=True)
+            self.assertEqual(run.returncode, 0, run.stderr)
+
+
+class KeypadDiscovery(unittest.TestCase):
+    def test_keypad_sensors_are_announced_and_taken_back(self):
+        source = (COMPONENT / "nuki_hub.cpp").read_text()
+        table = re.search(r"KEYPAD_INFO_SENSORS\[\] = \{(.*?)\};", source, re.S).group(1)
+        names = re.findall(r'"(\w+)"', table)
+        self.assertEqual(len(names), 3)
+        for name in names:
+            self.assertEqual(source.count(f'announce("sensor", "{name}"'), 1, name)
+        self.assertIn("for (const char *object : KEYPAD_INFO_SENSORS) {\n      retract(\"sensor\", object);", source)
+
+
+if __name__ == "__main__":
+    unittest.main()

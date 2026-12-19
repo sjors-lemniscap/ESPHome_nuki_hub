@@ -624,7 +624,6 @@ class NukiLock : public NukiBle {
     MqttConfig mqtt_config_;
     MqttConfigForMigration mqtt_config_for_migration_;
     WifiConfig wifi_config_;
-    AccessoryInfo accessory_info_;
     WifiConfigForMigration wifi_config_for_migration_;
     Keypad2Config keypad2_config_;
     GeneralStatistics general_statistics_;

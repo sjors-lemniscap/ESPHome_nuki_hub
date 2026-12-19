@@ -392,6 +392,8 @@ class NukiHubComponent : public Component, public SmartlockEventHandler {
   /// Announces the device to Home Assistant over MQTT
   void publish_discovery_(uint32_t nuki_id, const std::string &name, const std::string &firmware);
   Operation make_fingerprint_operation_();
+  /// What the device last heard from a Keypad 2, on keypad/infoJson
+  Operation make_keypad_info_operation_();
 
   static const char *result_to_string(CmdResult result);
 
@@ -470,6 +472,10 @@ class NukiHubComponent : public Component, public SmartlockEventHandler {
   std::string discovery_prefix_;
   bool discovery_published_{false};
   bool want_fingerprints_{false};
+  bool want_keypad_info_{false};
+  AccessoryInfo keypad_info_{};
+  /// Whether the entities of the keypad were announced or taken back the last time
+  bool discovery_keypad_{false};
   bool fingerprint_settling_{false};
   size_t fingerprint_last_size_{0};
   uint32_t fingerprint_last_change_{0};
@@ -674,6 +680,12 @@ std::string request_id(const std::string &payload);
 
 /// A keypad entry in the JSON form of Nuki Hub
 void keypad_entry_to_json(const KeypadEntry &entry, JsonObject json, bool include_code);
+
+// The JSON forms of Nuki Hub for what a device tells about its accessories
+namespace json_form {
+/// What the lock or opener last heard from its Keypad 2. The voltage arrives in millivolts.
+void accessory_info(const AccessoryInfo &info, JsonObject json);
+}  // namespace json_form
 
 namespace util {
 }  // namespace util

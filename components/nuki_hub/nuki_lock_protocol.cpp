@@ -1069,14 +1069,6 @@ void NukiLock::handle_return_message(Command returnCode, unsigned char* data, ui
       print_buffer((uint8_t*)data, dataLen, false, "daily_statistics", this->debug_nuki_hex_data_);
       break;
     }
-    case Command::AccessoryInfo : {
-      memcpy(&this->accessory_info_, data, std::min<size_t>(dataLen, sizeof(this->accessory_info_)));
-      if (this->debug_nuki_readable_data_) {
-        log_accessory_info(this->accessory_info_, true);
-      }
-      print_buffer((uint8_t*)data, dataLen, false, "accessory_info", this->debug_nuki_hex_data_);
-      break;
-    }
     case Command::DoorSensorConfig : {
       memcpy(&this->door_sensor_config_, data, std::min<size_t>(dataLen, sizeof(this->door_sensor_config_)));
       if (this->debug_nuki_readable_data_) {
