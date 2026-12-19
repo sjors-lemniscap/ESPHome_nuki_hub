@@ -242,7 +242,8 @@ class NukiHubComponent : public Component, public SmartlockEventHandler {
     // The rest is for a setting outside the configuration topics (of the keypad, ...):
     /// What the entity is called, as the key alone is not unique there
     const char *object{nullptr};
-    /// The JSON topic the key is read from and the topic {"<key>":"<value>"} is written to
+    /// The JSON topic the key is read from and the topic {"<key>":"<value>"} is written to.
+    /// With an empty key both carry the value alone.
     const char *state_topic{nullptr};
     const char *command_topic{nullptr};
     /// NEEDS_*: what the device must have for the setting to exist
@@ -259,6 +260,10 @@ class NukiHubComponent : public Component, public SmartlockEventHandler {
   /// Called with every JSON object published on the topic `suffix` ("/configuration/basicJson")
   void add_json_listener(const std::string &suffix, std::function<void(JsonObjectConst)> &&callback) {
     this->json_listeners_.push_back({suffix, std::move(callback)});
+  }
+  /// Called with every payload published on the topic `suffix` ("/logEnabled")
+  void add_topic_listener(const std::string &suffix, std::function<void(const char *)> &&callback) {
+    this->topic_listeners_.push_back({suffix, std::move(callback)});
   }
   bool pairing_mode() const { return this->pairing_mode_; }
   /// Pairing mode switches itself off after this time, 0 for never
@@ -407,6 +412,9 @@ class NukiHubComponent : public Component, public SmartlockEventHandler {
 
   Operation make_time_operation_();
   Operation make_pin_operation_();
+  /// Whether the device records its activity log, on logEnabled
+  Operation make_log_enabled_operation_();
+  void handle_log_enabled_action_(const std::string &payload);
 
   // Activity log bookkeeping shared by both device types
   /// True once the marker of the last published entry is known (retained topic or first read)
@@ -517,6 +525,7 @@ class NukiHubComponent : public Component, public SmartlockEventHandler {
   bool want_general_statistics_{false};
   bool want_daily_statistics_{false};
   bool want_door_sensor_config_{false};
+  bool want_log_enabled_{false};
   Keypad2Config keypad_config_{};
   /// What the device had (a keypad, ...) when its entities were last announced or taken back
   uint8_t discovery_presence_{0};
@@ -561,6 +570,11 @@ class NukiHubComponent : public Component, public SmartlockEventHandler {
     std::function<void(JsonObjectConst)> callback;
   };
   std::vector<JsonListener> json_listeners_;
+  struct TopicListener {
+    std::string suffix;
+    std::function<void(const char *)> callback;
+  };
+  std::vector<TopicListener> topic_listeners_;
   ESPPreferenceObject log_marker_pref_;
   uint32_t ble_disconnect_timeout_{2000};
   /// The connection stays open: always (`keep_connected`), or until `hold_until_` (`connection/hold`)

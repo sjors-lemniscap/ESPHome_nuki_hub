@@ -22,6 +22,16 @@ bool NukiHubSettingBase::attach_(NukiHubComponent::DiscoverySetting &setting,
   const char *state_topic = setting.state_topic != nullptr
                                 ? setting.state_topic
                                 : (setting.advanced ? "/configuration/advancedJson" : "/configuration/basicJson");
+  if (key[0] == 0) {
+    // The topic is the value
+    this->parent_->add_topic_listener(state_topic, [on_value = std::move(on_value)](const char *payload) {
+      JsonDocument value(json_memory());
+      if (!deserializeJson(value, payload) && !value.isNull()) {
+        on_value(value.as<JsonVariantConst>());
+      }
+    });
+    return true;
+  }
   this->parent_->add_json_listener(state_topic, [key, on_value = std::move(on_value)](JsonObjectConst json) {
     JsonVariantConst value = json[key];
     if (!value.isNull()) {
@@ -34,6 +44,10 @@ bool NukiHubSettingBase::attach_(NukiHubComponent::DiscoverySetting &setting,
 // An entity does not show what was sent: the configuration is read again after every write
 // and the entity shows what the device reports then.
 void NukiHubSettingBase::write_(const std::string &value) {
+  if (this->json_key_[0] == 0) {
+    this->parent_->command(this->command_topic_, value);
+    return;
+  }
   std::string payload = "{\"";
   payload += this->json_key_;
   payload += "\":\"";

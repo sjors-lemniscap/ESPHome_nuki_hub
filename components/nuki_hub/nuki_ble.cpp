@@ -631,6 +631,35 @@ CmdResult NukiBle::enable_logging(const bool enable) {
   return result;
 }
 
+CmdResult NukiBle::request_logging_enabled(bool* enabled) {
+  NukiAction action{};
+  // Start index 0, no entries, newest first, with the total count: only the count record comes back
+  const unsigned char payload[8] = {0, 0, 0, 0, 0, 0, 1, 1};
+
+  action.cmdType = CommandType::CommandWithChallengeAndPin;
+  action.command = Command::RequestLogEntries;
+  memcpy(action.payload, payload, sizeof(payload));
+  action.payloadLen = sizeof(payload);
+
+  // Called once per tick until done: the mark of the record is cleared when the request starts only
+  if (!this->logging_request_started_) {
+    this->log_entry_count_received_ = false;
+    this->logging_request_started_ = true;
+  }
+
+  CmdResult result = this->execute_action(action);
+  if (result != CmdResult::Working) {
+    this->logging_request_started_ = false;
+  }
+  if (result == CmdResult::Success) {
+    if (!this->log_entry_count_received_) {
+      return CmdResult::Failed;
+    }
+    *enabled = this->logging_enabled_;
+  }
+  return result;
+}
+
 CmdResult NukiBle::request_most_recent_command(uint16_t* retrievedCommand) {
   NukiAction action{};
   uint16_t payload = (uint16_t)Command::MostRecentCommand;
@@ -1671,8 +1700,12 @@ void NukiBle::handle_return_message(Command returnCode, unsigned char* data, uin
       break;
     }
     case Command::LogEntryCount : {
+      if (dataLen < 3) {
+        break;
+      }
       this->logging_enabled_ = data[0] != 0;
       this->logging_known_ = true;
+      this->log_entry_count_received_ = true;
       memcpy(&this->log_entry_count_, &data[1], sizeof(this->log_entry_count_));
       if (this->debug_nuki_readable_data_) {
         ESP_LOGD(TAG, "Logging enabled: %d, total nr of log entries: %d", this->logging_enabled_, this->log_entry_count_);
@@ -1883,6 +1916,7 @@ void NukiBle::abort_command() {
   this->fingerprint_request_started_ = false;
   this->accessory_info_request_started_ = false;
   this->keypad2_config_request_started_ = false;
+  this->logging_request_started_ = false;
 }
 
 void NukiBle::set_event_handler(SmartlockEventHandler* handler) {

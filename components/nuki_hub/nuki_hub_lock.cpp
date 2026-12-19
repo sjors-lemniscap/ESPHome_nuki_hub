@@ -230,7 +230,6 @@ std::vector<NukiHubComponent::DiscoverySetting> NukiHubLock::discovery_settings(
       {"batteryType", "Battery type", true, 0, 0, names_of(BATTERY_TYPES)},
       {"motorSpeed", "Motor speed", true, 0, 0, names_of(MOTOR_SPEEDS)},
       {"pairingEnabled", "Bluetooth pairing", false, 0, 0},
-      {"loggingEnabled", "Activity log", false, 0, 0},
       {"dstMode", "Daylight saving time", false, 0, 0},
       {"timeZoneOffset", "Time zone offset", false, 0, 60},
       {"timeZone", "Time zone", false, 0, 0, timezone_names()},
@@ -659,7 +658,8 @@ void NukiHubLock::publish_config_() {
   json["autoUnlatch"] = c.autoUnlatch;
   json["pairingEnabled"] = c.pairing_enabled;
   if (this->nuki_lock_.is_logging_known()) {
-    // Told with the activity log, so only known once that was read (needs the PIN)
+    // Told with the number of log entries, so only known once that was asked for (needs the
+    // PIN). The switch of Home Assistant reads logEnabled.
     json["loggingEnabled"] = this->nuki_lock_.get_logging_enabled() ? 1 : 0;
   }
   json["buttonEnabled"] = c.buttonEnabled;

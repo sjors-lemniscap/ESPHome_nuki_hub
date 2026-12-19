@@ -169,10 +169,13 @@ Operation NukiHubComponent::make_keypad_config_operation_() {
   return op;
 }
 
-// The settings of a Keypad 2 as entities: read from keypad/configJson, written through
-// keypad/configAction. The numbers have no names in the protocol.
+// The settings outside the configuration topics, as entities. The activity log switch is a
+// topic of its own, logEnabled, written through logEnabledAction. Those of a Keypad 2 are read
+// from keypad/configJson and written through keypad/configAction; the numbers have no names
+// in the protocol.
 std::vector<NukiHubComponent::DiscoverySetting> NukiHubComponent::extra_settings() const {
   return {
+      {"", "Activity log enabled", false, 0, 0, {}, "activity_log_enabled", "/logEnabled", "/logEnabledAction", 0, true, "mdi:history"},
       {"ledBrightness", "Keypad LED brightness", false, 0, 5, {}, "keypad_led_brightness", "/keypad/configJson", "/keypad/configAction", NEEDS_KEYPAD, true, "mdi:brightness-6"},
       {"batteryType", "Keypad battery type", false, 0, 2, {}, "keypad_battery_type", "/keypad/configJson", "/keypad/configAction", NEEDS_KEYPAD, false, "mdi:battery-sync"},
       {"buttonMode", "Keypad button mode", false, 0, 1, {}, "keypad_button_mode", "/keypad/configJson", "/keypad/configAction", NEEDS_KEYPAD, false, "mdi:gesture-tap-button"},

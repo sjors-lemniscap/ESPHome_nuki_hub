@@ -49,6 +49,8 @@ All below `<prefix>/opener` or `<prefix>/lock`. Topics in the "write" rows are s
 | `configuration/basicJson`, `configuration/advancedJson` | read | |
 | `configuration/action` | write | `{"soundLevel":128,"doubleButtonPressAction":"Toggle CM"}` |
 | `configuration/commandResult` | read | one result per setting and `general`, published after the configuration was read back: a setting the device answered `success` to but did not keep is `notApplied` |
+| `logEnabled` | read | `1` when the device records its activity log, otherwise `0`. Refreshed together with the device configuration; needs the security PIN |
+| `logEnabledAction` | write | `1` or `0` switches the activity log of the device on or off. Needs the security PIN, like `configuration/action`. `logEnabled` is read again afterwards |
 | `log`, `shortLog` | read | the newest entries as a JSON array. `type` names the entry: besides `LockAction`, `KeypadAction`, `DoorSensor`, `Calibration`, `InitializationRun`, `LoggingEnabled` and `DoorSensorLoggingEnabled` (Opener: `DoorbellRecognition`) also `FirmwareUpdate` (with `firmwareVersion`) and, on a Smart Lock, `KeypadError` (`errorSource`, `completionStatus`), `KeypadTheftDetection` (`completionStatus`), `DoorSensorWarning` (`warningType`, `ajarTimeout`), `FirmwareUpdateError` (`error`) and `ResetToDefaults` |
 | `rollingLog` | read | every new entry once, oldest first, not retained |
 | `lastRollingLog` | read | index of the last entry sent on `rollingLog`, retained. Read back after a restart so nothing is sent twice or left out |
@@ -88,6 +90,7 @@ result, so several clients can tell their own commands apart.
 | `keypad/configResult` | `keypad/configAction` |
 | `keypad/fingerprintResult` | `keypad/fingerprintAction` |
 | `doorSensor/configResult` | `doorSensor/configAction` |
+| `logEnabledResult` | `logEnabledAction`, which has no plain result: `success`, `failed`, `invalidValue`, `notPaired`, `noPinSet`, `noValidPinSet` or one of the words of `commandResult` |
 | `timecontrol/result` | `timecontrol/action` |
 | `authorization/result` | `authorization/action` |
 | `actionResult` | `action` |
@@ -185,8 +188,9 @@ automatic unlock in the activity log, `nameSuffix` (at most 19 characters) is ad
 name of its log entry. With hybrid mode such an action goes over Bluetooth.
 
 **`loggingEnabled`** in `configuration/action` (Smart Lock) switches the activity log of the
-lock on and off. It is in `configuration/basicJson` once the log was read, which is where
-the lock tells it.
+lock on and off, as `logEnabledAction` does for either device. It is in
+`configuration/basicJson` from the second read of the configuration on: the lock tells it
+with the number of its log entries, which is asked for after the configuration (`logEnabled`).
 
 **Continuous mode for a time** (Opener): `{"action":"activateCM","timeout":30}` on `action`
 switches it on for 30 minutes.

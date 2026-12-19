@@ -163,6 +163,10 @@ The settings of a Keypad 2 are announced too, when the device has a keypad: they
 So are those of a Smart Lock's door sensor (`doorSensor/configJson`,
 `doorSensor/configAction`). A lock has a door sensor when its `doorSensorState` is anything
 but `unavailable`: a sensor that was switched off stays, so it can be switched on again.
+The activity log switch reads `logEnabled` and writes `logEnabledAction`, for a Smart Lock
+and an Opener alike. (A Smart Lock had it as "Activity log" before, read from the
+configuration topic, which only has the state once the lock was asked for it; that entity
+is taken back.)
 
 Without a broker the same settings are entities of the ESPHome API. Add the ones you want
 with a name; a key the device type does not have is reported in the log and stays unavailable.
@@ -205,7 +209,7 @@ button:
 
 | Platform | Smart Lock | Opener | Both |
 | --- | --- | --- | --- |
-| `switch` | `bluetooth_pairing_enabled`, `auto_unlatch`, `led_enabled`, `night_mode_enabled`, `night_mode_auto_lock_enabled`, `night_mode_auto_unlock_disabled`, `night_mode_immediate_lock_on_start_enabled`, `auto_lock_enabled`, `auto_unlock_disabled`, `immediate_auto_lock_enabled`, `auto_update_enabled`, `logging_enabled`, `single_lock_enabled`, `dst_mode_enabled`, `auto_battery_type_detection_enabled`, `slow_speed_during_night_mode_enabled`, `detached_cylinder_enabled`, `keypad_theft_detection`, `door_sensor_enabled`, `door_ajar_logging`, `door_status_mismatch_logging` | `led_flash_enabled`, `sound_confirmation`, `disable_rto_after_ring`, `random_electric_strike_delay` | `pairing_mode`, `button_enabled` |
+| `switch` | `bluetooth_pairing_enabled`, `auto_unlatch`, `led_enabled`, `night_mode_enabled`, `night_mode_auto_lock_enabled`, `night_mode_auto_unlock_disabled`, `night_mode_immediate_lock_on_start_enabled`, `auto_lock_enabled`, `auto_unlock_disabled`, `immediate_auto_lock_enabled`, `auto_update_enabled`, `single_lock_enabled`, `dst_mode_enabled`, `auto_battery_type_detection_enabled`, `slow_speed_during_night_mode_enabled`, `detached_cylinder_enabled`, `keypad_theft_detection`, `door_sensor_enabled`, `door_ajar_logging`, `door_status_mismatch_logging` | `led_flash_enabled`, `sound_confirmation`, `disable_rto_after_ring`, `random_electric_strike_delay` | `pairing_mode`, `button_enabled`, `logging_enabled` |
 | `number` | `led_brightness`, `timezone_offset`, `lock_n_go_timeout`, `auto_lock_timeout`, `unlatch_duration`, `unlocked_position_offset`, `locked_position_offset`, `single_locked_position_offset`, `unlocked_to_locked_transition_offset`, `door_ajar_timeout` | `sound_level`, `rto_timeout`, `electric_strike_delay`, `electric_strike_duration`, `doorbell_suppression_duration` | `keypad_led_brightness`, `keypad_battery_type`, `keypad_button_mode`, `keypad_lock_action` (Keypad 2) |
 | `select` | `timezone`, `advertising_mode`, `battery_type`, `motor_speed` | `sound_ring`, `sound_open`, `sound_rto`, `sound_cm`, `doorbell_suppression` | `single_button_press_action`, `double_button_press_action`, `fob_action_1` to `3` |
 | `button` | `request_calibration` | | `unpair`, `reboot` (the Nuki device), `query_state`, `query_config`, `query_battery`, `query_keypad` |
@@ -226,6 +230,7 @@ back.
 
 | Entity | Kind | Reads | Needs |
 | --- | --- | --- | --- |
+| Activity log enabled | switch | `logEnabled`, writes `logEnabledAction` | |
 | Keypad battery voltage, Keypad temperature, Keypad firmware version | sensor | `keypad/infoJson` | a keypad (values come from a Keypad 2 only) |
 | Last firmware update | sensor | `info/lastFirmwareUpdateJson`: version and time | |
 | Keypad last theft detection | sensor | `keypad/lastTheftDetection` | a Smart Lock with a keypad |

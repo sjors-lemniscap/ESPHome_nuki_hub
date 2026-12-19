@@ -368,6 +368,11 @@ void NukiHubComponent::on_log_(uint8_t level, const char *message, size_t length
 
 // Entities that follow a topic (topics: of the sensor, binary_sensor and text_sensor platforms)
 void NukiHubComponent::update_topic_entities_(const char *suffix, const char *payload) {
+  for (auto &listener : this->topic_listeners_) {
+    if (listener.suffix == suffix) {
+      listener.callback(payload);
+    }
+  }
 #ifdef USE_TEXT_SENSOR
   for (auto &entity : this->topic_text_sensors_) {
     if (entity.first == suffix && entity.second->state != payload) {
@@ -730,6 +735,12 @@ void NukiHubComponent::register_handlers_() {
     }
     this->handle_fingerprint_action_(payload);
   });
+  this->subscribe_("/logEnabledAction", [this](const std::string &payload) {
+    if (is_placeholder(payload)) {
+      return;
+    }
+    this->handle_log_enabled_action_(payload);
+  });
   this->subscribe_("/keypad/batchJson", [this](const std::string &payload) {
     if (is_placeholder(payload)) {
       return;
@@ -907,6 +918,7 @@ void NukiHubComponent::on_mqtt_connected_() {
   this->publish_("/timecontrol/action", "--");
   this->publish_("/authorization/action", "--");
   this->publish_("/configuration/action", "--");
+  this->publish_("/logEnabledAction", "--");
   this->reset_device_command_topics();
   this->publish_("/query/lockstate", "0");
   this->publish_("/query/config", "0");
@@ -1158,6 +1170,7 @@ bool NukiHubComponent::start_next_operation_() {
     this->want_general_statistics_ = true;
     this->want_daily_statistics_ = true;
     this->want_door_sensor_config_ = true;
+    this->want_log_enabled_ = true;
     this->op_ = this->make_config_operation();
   } else if (this->want_time_) {
     this->want_time_ = false;
@@ -1206,6 +1219,12 @@ bool NukiHubComponent::start_next_operation_() {
       return false;
     }
     this->op_ = this->make_keypad_info_operation_();
+  } else if (this->want_log_enabled_ && this->config_valid()) {
+    this->want_log_enabled_ = false;
+    if (!this->pin_valid_) {
+      return false;
+    }
+    this->op_ = this->make_log_enabled_operation_();
   } else if (this->want_door_sensor_config_ && this->config_valid()) {
     this->want_door_sensor_config_ = false;
     this->op_ = this->make_door_sensor_config_operation();
@@ -1716,6 +1735,57 @@ Operation NukiHubComponent::make_pin_operation_() {
     }
   };
   return op;
+}
+
+// The device tells whether it records its activity log with the number of log entries
+Operation NukiHubComponent::make_log_enabled_operation_() {
+  Operation op;
+  op.name = "query activity log switch";
+  // One attempt: it is asked again with the next read of the configuration
+  op.retry = false;
+  auto enabled = std::make_shared<bool>(false);
+  op.step = [this, enabled] { return this->ble()->request_logging_enabled(enabled.get()); };
+  op.done = [this, enabled](CmdResult result) {
+    if (result != CmdResult::Success) {
+      ESP_LOGD(TAG, "%s activity log switch: %s", this->kind(), result_to_string(result));
+      return;
+    }
+    this->publish_("/logEnabled", *enabled ? "1" : "0");
+  };
+  return op;
+}
+
+// "1" or "0": switches the activity log of the device on or off
+void NukiHubComponent::handle_log_enabled_action_(const std::string &payload) {
+  const uint32_t received_at = millis();
+  auto answer = [this, received_at](const char *text) {
+    this->publish_result_("/logEnabledResult", "", "", text, false, received_at);
+  };
+  if (payload != "1" && payload != "0") {
+    answer("invalidValue");
+    return;
+  }
+  if (!this->is_paired()) {
+    answer("notPaired");
+    return;
+  }
+  // What a change of the configuration needs as well
+  if (!this->pin_valid_) {
+    answer(this->security_pin_ == 0 ? "noPinSet" : (this->pin_checked_ ? "noValidPinSet" : "configNotReady"));
+    return;
+  }
+  const bool enable = payload == "1";
+  Operation op;
+  op.name = "switch activity log";
+  op.step = [this, enable] { return this->ble()->enable_logging(enable); };
+  op.done = [this, enable, received_at](CmdResult result) {
+    ESP_LOGI(TAG, "%s activity log %s: %s", this->kind(), enable ? "on" : "off", result_to_string(result));
+    this->publish_result_("/logEnabledResult", "", "", result_to_string(result), result == CmdResult::Failed,
+                          received_at);
+    // Shown as the device reports it then, not as it was sent
+    this->want_log_enabled_ = true;
+  };
+  this->enqueue(std::move(op));
 }
 
 Operation NukiHubComponent::make_time_operation_() {
@@ -2306,8 +2376,10 @@ void NukiHubComponent::publish_discovery_(uint32_t nuki_id, const std::string &n
       json["entity_category"] = "config";
       if (setting.state_topic != nullptr) {
         json["state_topic"] = base + setting.state_topic;
-        // Not every device reports every one of these
-        json["value_template"] = "{{ value_json." + key + " | default('') }}";
+        if (!key.empty()) {
+          // Not every device reports every one of these
+          json["value_template"] = "{{ value_json." + key + " | default('') }}";
+        }
       } else {
         json["state_topic"] =
             base + (setting.advanced ? "/configuration/advancedJson" : "/configuration/basicJson");
@@ -2335,11 +2407,15 @@ void NukiHubComponent::publish_discovery_(uint32_t nuki_id, const std::string &n
       } else {
         json["state_on"] = "1";
         json["state_off"] = "0";
-        json["payload_on"] = "{\"" + key + "\":\"1\"}";
-        json["payload_off"] = "{\"" + key + "\":\"0\"}";
+        json["payload_on"] = key.empty() ? std::string("1") : "{\"" + key + "\":\"1\"}";
+        json["payload_off"] = key.empty() ? std::string("0") : "{\"" + key + "\":\"0\"}";
       }
     });
   };
+  if ((present & NEEDS_LOCK) != 0) {
+    // What a Smart Lock's activity log switch was announced as before it got its own topic
+    retract("switch", "loggingEnabled");
+  }
   for (const auto &setting : this->discovery_settings()) {
     announce_setting(setting);
   }

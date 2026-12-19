@@ -63,6 +63,8 @@ class SettingTables(unittest.TestCase):
         self.assertEqual(
             self.extra,
             {
+                # A topic of its own, not a key of a JSON topic
+                "activity_log_enabled": ("switch", "", "/logEnabled", "/logEnabledAction", "0"),
                 "keypad_led_brightness": ((0, 5), "ledBrightness", "/keypad/configJson", "/keypad/configAction", "NEEDS_KEYPAD"),
                 "keypad_battery_type": ((0, 2), "batteryType", "/keypad/configJson", "/keypad/configAction", "NEEDS_KEYPAD"),
                 "keypad_button_mode": ((0, 1), "buttonMode", "/keypad/configJson", "/keypad/configAction", "NEEDS_KEYPAD"),

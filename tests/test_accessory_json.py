@@ -269,6 +269,32 @@ def discovery_entities():
     return {name: (component, topic, needs) for component, name, topic, needs in rows}
 
 
+class ActivityLogSwitch(unittest.TestCase):
+    def test_the_state_is_read_with_the_entry_count(self):
+        source = (COMPONENT / "nuki_ble.cpp").read_text()
+        read = source[source.index("NukiBle::request_logging_enabled(") :]
+        read = read[: read.index("\n}\n")]
+        # start index 0, count 0, sort order 1, total count 1
+        self.assertIn("payload[8] = {0, 0, 0, 0, 0, 0, 1, 1};", read)
+        self.assertIn("Command::RequestLogEntries;", read)
+        self.assertIn("CommandType::CommandWithChallengeAndPin;", read)
+        constants = (COMPONENT / "nuki_ble_constants.h").read_text()
+        for name, number in (("RequestLogEntries", "0x0031"), ("LogEntryCount", "0x0033"), ("EnableLogging", "0x0034")):
+            self.assertRegex(constants, rf"\n  {name}\s+= {number},")
+        write = source[source.index("NukiBle::enable_logging(") :]
+        write = write[: write.index("\n}\n")]
+        self.assertIn("Command::EnableLogging;", write)
+        self.assertIn("CommandType::CommandWithChallengeAndPin;", write)
+
+    def test_one_switch_for_either_device(self):
+        hub = (COMPONENT / "nuki_hub.cpp").read_text()
+        self.assertIn('this->publish_("/logEnabled", *enabled ? "1" : "0");', hub)
+        self.assertIn('this->subscribe_("/logEnabledAction"', hub)
+        # The switch a Smart Lock had before reads the configuration topic: it is taken back
+        self.assertNotIn('"loggingEnabled", "Activity log"', (COMPONENT / "nuki_hub_lock.cpp").read_text())
+        self.assertIn('retract("switch", "loggingEnabled");', hub)
+
+
 class DoorSensor(unittest.TestCase):
     def test_command_numbers(self):
         # The write shares its number with the Opener's continuous mode

@@ -181,6 +181,8 @@ switch:
       name: "Opener pairing_mode"
     button_enabled:
       name: "Opener button_enabled"
+    logging_enabled:
+      name: "Opener logging_enabled"
     disable_rto_after_ring:
       name: "Opener disable_rto_after_ring"
     led_flash_enabled:
