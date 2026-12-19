@@ -665,6 +665,52 @@ CmdResult NukiLock::remove_time_control_entry(uint8_t entryId) {
   return this->execute_action(action);
 }
 
+CmdResult NukiLock::request_door_sensor_config(DoorSensorConfig* retrievedDoorSensorConfig) {
+  NukiAction action{};
+
+  // The official app reads this with a challenge only, without the PIN
+  action.cmdType = CommandType::CommandWithChallenge;
+  action.command = Command::RequestDoorSensorConfig;
+  action.payloadLen = 0;
+
+  // Called once per tick until done: the mark of the record is cleared when the request starts only
+  if (!this->door_sensor_config_request_started_) {
+    this->door_sensor_config_received_ = false;
+    this->door_sensor_config_request_started_ = true;
+  }
+
+  CmdResult result = this->execute_action(action);
+  if (result != CmdResult::Working) {
+    this->door_sensor_config_request_started_ = false;
+  }
+  if (result == CmdResult::Success) {
+    if (!this->door_sensor_config_received_) {
+      return CmdResult::Failed;
+    }
+    memcpy(retrievedDoorSensorConfig, &this->door_sensor_config_, sizeof(DoorSensorConfig));
+  }
+  return result;
+}
+
+CmdResult NukiLock::set_door_sensor_config(DoorSensorConfig newDoorSensorConfig) {
+  const bool with_logging =
+      newDoorSensorConfig.doorAjarLoggingEnabled != 255 && newDoorSensorConfig.doorStatusMismatchLoggingEnabled != 255;
+  if (newDoorSensorConfig.enabled > 1 ||
+      (with_logging && (newDoorSensorConfig.doorAjarLoggingEnabled > 1 ||
+                        newDoorSensorConfig.doorStatusMismatchLoggingEnabled > 1))) {
+    return CmdResult::Failed;
+  }
+  NukiAction action{};
+
+  action.cmdType = CommandType::CommandWithChallengeAndPin;
+  action.command = Command::SetDoorSensorConfig;
+  memcpy(action.payload, &newDoorSensorConfig, sizeof(DoorSensorConfig));
+  // Older firmware knows only the first two settings
+  action.payloadLen = with_logging ? sizeof(DoorSensorConfig) : 2;
+
+  return this->execute_action(action);
+}
+
 CmdResult NukiLock::request_general_statistics(GeneralStatistics* retrievedGeneralStatistics) {
   NukiAction action{};
 
@@ -1125,7 +1171,13 @@ void NukiLock::handle_return_message(Command returnCode, unsigned char* data, ui
       break;
     }
     case Command::DoorSensorConfig : {
+      if (dataLen < offsetof(DoorSensorConfig, doorAjarLoggingEnabled)) {
+        // Not even the two settings every lock has
+        break;
+      }
+      this->door_sensor_config_ = DoorSensorConfig();
       memcpy(&this->door_sensor_config_, data, std::min<size_t>(dataLen, sizeof(this->door_sensor_config_)));
+      this->door_sensor_config_received_ = true;
       if (this->debug_nuki_readable_data_) {
         log_door_sensor_config(this->door_sensor_config_, true);
       }
@@ -1146,6 +1198,7 @@ void NukiLock::abort_command() {
   this->log_request_started_ = false;
   this->general_statistics_request_started_ = false;
   this->daily_statistics_request_started_ = false;
+  this->door_sensor_config_request_started_ = false;
 }
 
 void NukiLock::log_error_code(uint8_t error_code) {

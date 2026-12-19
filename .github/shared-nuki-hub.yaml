@@ -169,6 +169,12 @@ switch:
       name: "Lock button_enabled"
     keypad_theft_detection:
       name: "Lock keypad_theft_detection"
+    door_sensor_enabled:
+      name: "Lock door_sensor_enabled"
+    door_ajar_logging:
+      name: "Lock door_ajar_logging"
+    door_status_mismatch_logging:
+      name: "Lock door_status_mismatch_logging"
   - platform: nuki_hub
     nuki_hub_id: opener
     pairing_mode:
@@ -213,6 +219,8 @@ number:
       name: "Lock keypad_button_mode"
     keypad_lock_action:
       name: "Lock keypad_lock_action"
+    door_ajar_timeout:
+      name: "Lock door_ajar_timeout"
   - platform: nuki_hub
     nuki_hub_id: opener
     doorbell_suppression_duration:

@@ -76,6 +76,10 @@ Operation NukiHubLock::make_state_operation() {
       return;
     }
     this->state_known_ = true;
+    if (this->state_.doorSensorState != DoorSensorState::Unknown) {
+      // Whether a door sensor is paired, as the lock itself says it
+      this->door_sensor_present_ = this->state_.doorSensorState != DoorSensorState::Unavailable;
+    }
     this->publish_state_();
     const LockState lock_state = this->state_.lockState;
     if (lock_state == LockState::Locking || lock_state == LockState::Unlocking ||
@@ -244,6 +248,20 @@ std::vector<NukiHubComponent::DiscoverySetting> NukiHubLock::discovery_settings(
       {"singleLockedPositionOffsetDegrees", "Single locked position offset", true, -180, 180},
       {"unlockedToLockedTransitionOffsetDegrees", "Unlocked to locked transition offset", true, -180, 180},
   };
+}
+
+// The settings outside the configuration topics. Those of the door sensor are read from
+// doorSensor/configJson and written through doorSensor/configAction.
+std::vector<NukiHubComponent::DiscoverySetting> NukiHubLock::extra_settings() const {
+  std::vector<DiscoverySetting> settings = NukiHubComponent::extra_settings();
+  const std::vector<DiscoverySetting> own = {
+      {"enabled", "Door sensor enabled", false, 0, 0, {}, "door_sensor_enabled", "/doorSensor/configJson", "/doorSensor/configAction", NEEDS_DOOR_SENSOR, true, nullptr},
+      {"doorAjarTimeout", "Door ajar timeout", false, 0, 255, {}, "door_ajar_timeout", "/doorSensor/configJson", "/doorSensor/configAction", NEEDS_DOOR_SENSOR, true, "mdi:door-open"},
+      {"doorAjarLoggingEnabled", "Door ajar logging", false, 0, 0, {}, "door_ajar_logging", "/doorSensor/configJson", "/doorSensor/configAction", NEEDS_DOOR_SENSOR, false, nullptr},
+      {"doorStatusMismatchLoggingEnabled", "Door status mismatch logging", false, 0, 0, {}, "door_status_mismatch_logging", "/doorSensor/configJson", "/doorSensor/configAction", NEEDS_DOOR_SENSOR, false, nullptr},
+  };
+  settings.insert(settings.end(), own.begin(), own.end());
+  return settings;
 }
 
 std::string NukiHubLock::state_text() const {

@@ -105,6 +105,24 @@ class NukiLock : public NukiBle {
      */
     CmdResult report_door_sensor_state(const bool door_open);
 
+    /**
+     * @brief Reads the settings of the door sensor paired to the lock (0x0058, answered
+     * with 0x0059). A command that completes without the record counts as failed.
+     *
+     * @param retrievedDoorSensorConfig filled when the result is Success; the two logging
+     * switches stay 255 if the lock did not send them
+     */
+    CmdResult request_door_sensor_config(DoorSensorConfig* retrievedDoorSensorConfig);
+
+    /**
+     * @brief Writes the settings of the door sensor paired to the lock (0x0057). The two
+     * logging switches are only sent when both are set (not 255), as a lock that did not
+     * report them takes the first two bytes alone.
+     *
+     * @param newDoorSensorConfig switches other than 0 or 1 are refused with CmdResult::Failed
+     */
+    CmdResult set_door_sensor_config(DoorSensorConfig newDoorSensorConfig);
+
 
     /**
      * @brief Requests config from Lock via BLE
@@ -656,6 +674,8 @@ class NukiLock : public NukiBle {
     std::vector<DailyStatistics> list_of_daily_statistics_;
     bool daily_statistics_request_started_{false};
     DoorSensorConfig door_sensor_config_;
+    bool door_sensor_config_received_{false};
+    bool door_sensor_config_request_started_{false};
 };
 
 }  // namespace esphome::nuki_hub

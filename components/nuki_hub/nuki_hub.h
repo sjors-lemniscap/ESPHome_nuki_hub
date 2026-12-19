@@ -39,7 +39,7 @@ static const char *const NUKI_HUB_VERSION = "0.1.0";
 
 /// What an entity needs to make sense. Without it the entity is taken back in Home Assistant;
 /// one that needs a Smart Lock is never announced for an Opener.
-enum : uint8_t { NEEDS_KEYPAD = 1, NEEDS_LOCK = 8 };
+enum : uint8_t { NEEDS_KEYPAD = 1, NEEDS_DOOR_SENSOR = 2, NEEDS_LOCK = 8 };
 
 /// One unit of work on the Bluetooth link. `step` is called on every tick until it returns
 /// something other than CmdResult::Working, `done` once with the final result.
@@ -296,6 +296,11 @@ class NukiHubComponent : public Component, public SmartlockEventHandler {
   /// this device has none, or refused the request before.
   virtual Operation make_general_statistics_operation() { return {}; }
   virtual Operation make_daily_statistics_operation() { return {}; }
+  /// The settings of a door sensor paired to a Smart Lock. Without a step as above.
+  virtual Operation make_door_sensor_config_operation() { return {}; }
+  /// Command topics only this kind of device has, and their reset when the broker is back
+  virtual void register_device_handlers() {}
+  virtual void reset_device_command_topics() {}
   /// Reads the activity log from `start_index` on (0: only the newest entries)
   virtual Operation make_log_operation() = 0;
   /// `timeout` in minutes for actions that take one (continuous mode of an Opener), 0 for none
@@ -305,6 +310,7 @@ class NukiHubComponent : public Component, public SmartlockEventHandler {
   virtual void handle_config_action(const std::string &payload) = 0;
   virtual void handle_time_control_action(const std::string &payload) = 0;
   virtual bool has_keypad() const = 0;
+  virtual bool has_door_sensor() const { return false; }
   virtual bool config_valid() const = 0;
   virtual void publish_unavailable() {}
   virtual bool battery_critical() = 0;
@@ -425,8 +431,8 @@ class NukiHubComponent : public Component, public SmartlockEventHandler {
   void handle_keypad_config_action_(const std::string &payload);
   void handle_fingerprint_action_(const std::string &payload);
   /// The plain word on `plain_topic` (as Nuki Hub does) and the JSON result on `json_topic`
-  void answer_keypad2_(const char *plain_topic, const char *json_topic, const std::string &request_id,
-                       const std::string &action, const char *result, bool refused_by_device, uint32_t received_at);
+  void answer_on_(const char *plain_topic, const char *json_topic, const std::string &request_id,
+                  const std::string &action, const char *result, bool refused_by_device, uint32_t received_at);
 
   static const char *result_to_string(CmdResult result);
 
@@ -510,6 +516,7 @@ class NukiHubComponent : public Component, public SmartlockEventHandler {
   bool want_keypad_config_{false};
   bool want_general_statistics_{false};
   bool want_daily_statistics_{false};
+  bool want_door_sensor_config_{false};
   Keypad2Config keypad_config_{};
   /// What the device had (a keypad, ...) when its entities were last announced or taken back
   uint8_t discovery_presence_{0};
@@ -733,6 +740,8 @@ bool fingerprint_id_from_hex(const char *hex, uint8_t out[32]);
 void general_statistics(const GeneralStatistics &stats, JsonObject json);
 /// One day of the lock's statistics. Voltages arrive in millivolts, currents in milliamperes.
 void daily_statistics(const DailyStatistics &stats, JsonObject json);
+/// The settings of the lock's door sensor. The two logging switches are only there when the lock sent them.
+void door_sensor_config(const DoorSensorConfig &config, JsonObject json);
 /// The three version bytes of a firmware update log entry, as "firmwareVersion"
 void firmware_update(const uint8_t *version, JsonObject json);
 /// The two data bytes of a keypad error log entry

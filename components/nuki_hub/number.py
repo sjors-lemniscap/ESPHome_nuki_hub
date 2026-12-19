@@ -34,6 +34,8 @@ SETTINGS = {
     "keypad_battery_type": ("keypad_battery_type", 0, 2),
     "keypad_button_mode": ("keypad_button_mode", 0, 1),
     "keypad_lock_action": ("keypad_lock_action", 0, 4),
+    # Smart Lock with a door sensor
+    "door_ajar_timeout": ("door_ajar_timeout", 0, 255),
 }
 
 CONFIG_SCHEMA = cv.Schema(

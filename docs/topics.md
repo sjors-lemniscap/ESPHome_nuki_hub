@@ -24,6 +24,9 @@ All below `<prefix>/opener` or `<prefix>/lock`. Topics in the "write" rows are s
 | `query/lockstate`, `query/config`, `query/battery`, `query/keypad` | write | `1` reads again, and is answered with `0` on the same topic |
 | `query/lockstateCommandResult` | read | |
 | `doorSensorState` | read | Smart Lock only |
+| `doorSensor/configJson` | read | Smart Lock only: the settings of the door sensor paired to the lock, `enabled`, `doorAjarTimeout` and, if the lock sends them, `doorAjarLoggingEnabled` and `doorStatusMismatchLoggingEnabled`. Refreshed together with the device configuration while `doorSensorState` is anything but `unavailable`. A lock that refuses the request is not asked again until the ESP32 restarts |
+| `doorSensor/configAction` | write | Smart Lock only: a JSON object with any of those four changes them, `{"doorAjarTimeout":30}`. Values may be numbers or text. The settings are read, the named ones replaced and all written back. Needs the security PIN, like `configuration/action` |
+| `doorSensor/configCommandResult` | read | `success`, `failed`, `invalidJson`, `invalidValue`, `notSupported` (a logging switch on a lock that does not report them), `noDoorSensorConfig` (the settings could not be read first), `notPaired`, `noPinSet`, `noValidPinSet`, or one of the words of `commandResult` |
 | `keypad/json` | read | all keypad entries |
 | `keypad/count` | read | their number |
 | `keypad/actionJson` | write | Names longer than 20 characters are cut off.  `{"action":"add","name":"...","code":345678,"enabled":1,"timeLimited":1,"allowedFrom":"2026-09-17 08:00:00","allowedUntil":"2026-09-17 10:00:00","allowedWeekdays":["mon","tue"],"allowedFromTime":"08:00","allowedUntilTime":"10:00"}`, `update` and `delete` with `codeId` |
@@ -84,6 +87,7 @@ result, so several clients can tell their own commands apart.
 | `keypad/result` | `keypad/actionJson` |
 | `keypad/configResult` | `keypad/configAction` |
 | `keypad/fingerprintResult` | `keypad/fingerprintAction` |
+| `doorSensor/configResult` | `doorSensor/configAction` |
 | `timecontrol/result` | `timecontrol/action` |
 | `authorization/result` | `authorization/action` |
 | `actionResult` | `action` |

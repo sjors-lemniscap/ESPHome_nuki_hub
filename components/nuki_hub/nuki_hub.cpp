@@ -815,6 +815,7 @@ void NukiHubComponent::register_handlers_() {
     global_preferences->sync();
     this->set_timeout("restart", 500, [] { App.safe_reboot(); });
   });
+  this->register_device_handlers();
 }
 
 // A restart that was asked for (the reset topic, a firmware update, ESPHome's own reasons):
@@ -906,6 +907,7 @@ void NukiHubComponent::on_mqtt_connected_() {
   this->publish_("/timecontrol/action", "--");
   this->publish_("/authorization/action", "--");
   this->publish_("/configuration/action", "--");
+  this->reset_device_command_topics();
   this->publish_("/query/lockstate", "0");
   this->publish_("/query/config", "0");
   this->publish_("/query/battery", "0");
@@ -1155,6 +1157,7 @@ bool NukiHubComponent::start_next_operation_() {
     // And what the device counts about itself
     this->want_general_statistics_ = true;
     this->want_daily_statistics_ = true;
+    this->want_door_sensor_config_ = true;
     this->op_ = this->make_config_operation();
   } else if (this->want_time_) {
     this->want_time_ = false;
@@ -1203,6 +1206,12 @@ bool NukiHubComponent::start_next_operation_() {
       return false;
     }
     this->op_ = this->make_keypad_info_operation_();
+  } else if (this->want_door_sensor_config_ && this->config_valid()) {
+    this->want_door_sensor_config_ = false;
+    this->op_ = this->make_door_sensor_config_operation();
+    if (!this->op_.step) {
+      return false;
+    }
   } else if (this->want_general_statistics_ && this->config_valid()) {
     this->want_general_statistics_ = false;
     if (!this->pin_valid_) {
@@ -1964,7 +1973,8 @@ static const char *const KEYPAD_INFO_SENSORS[] = {"keypad_battery_voltage", "key
                                                   "keypad_firmware_version"};
 
 uint8_t NukiHubComponent::discovery_presence_now_() const {
-  return (this->has_keypad() ? NEEDS_KEYPAD : 0) | (strcmp(this->kind(), "lock") == 0 ? NEEDS_LOCK : 0);
+  return (this->has_keypad() ? NEEDS_KEYPAD : 0) | (this->has_door_sensor() ? NEEDS_DOOR_SENSOR : 0) |
+         (strcmp(this->kind(), "lock") == 0 ? NEEDS_LOCK : 0);
 }
 
 // Entities that only read a topic
@@ -2006,7 +2016,7 @@ void NukiHubComponent::publish_discovery_(uint32_t nuki_id, const std::string &n
   this->discovery_device_name_ = name.empty() ? std::string("Nuki ") + this->kind() : name;
 #ifdef USE_MQTT
   if (this->discovery_published_ && this->discovery_presence_ != this->discovery_presence_now_()) {
-    // A keypad was added or removed: its entities are announced or taken back
+    // A keypad or a door sensor was added or removed: its entities are announced or taken back
     this->discovery_published_ = false;
     this->discovery_cursor_ = 0;
   }

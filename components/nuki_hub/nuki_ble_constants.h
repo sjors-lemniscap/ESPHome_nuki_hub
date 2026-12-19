@@ -126,6 +126,7 @@ enum class Command : uint16_t {
   RestoreConfig                 = 0x004B,
   AuthorizationInfo             = 0x004C,
   ContinuousModeAction          = 0x0057, // Opener only
+  SetDoorSensorConfig           = 0x0057, // Smart Lock only (same number, other device)
   RequestDoorSensorConfig       = 0x0058,
   DoorSensorConfig              = 0x0059,
   RequestDailyStatistics        = 0x0060,
@@ -319,8 +320,9 @@ struct __attribute__((packed)) WifiConfigForMigration {
 struct __attribute__((packed)) DoorSensorConfig {
   uint8_t enabled = 0;
   uint8_t doorAjarTimeout = 0;
-  uint8_t doorAjarLoggingEnabled = 0;
-  uint8_t doorStatusMismatchLoggingEnabled = 0;
+  // Only sent by newer firmware; 255 means the lock did not send it
+  uint8_t doorAjarLoggingEnabled = 255;
+  uint8_t doorStatusMismatchLoggingEnabled = 255;
 };
 
 struct __attribute__((packed)) AuthorizationEntry {

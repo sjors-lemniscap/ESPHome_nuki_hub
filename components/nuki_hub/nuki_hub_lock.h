@@ -48,6 +48,11 @@ class NukiHubLock : public NukiHubComponent {
   Operation make_time_control_operation() override;
   Operation make_general_statistics_operation() override;
   Operation make_daily_statistics_operation() override;
+  Operation make_door_sensor_config_operation() override;
+  void register_device_handlers() override;
+  void reset_device_command_topics() override;
+  bool has_door_sensor() const override { return this->door_sensor_present_; }
+  std::vector<DiscoverySetting> extra_settings() const override;
   Operation make_log_operation() override;
   bool queue_action(const std::string &action, const std::string &request_id, uint8_t timeout = 0) override;
   void queue_log_range(uint32_t from, uint32_t to, const std::string &request_id) override;
@@ -72,6 +77,7 @@ class NukiHubLock : public NukiHubComponent {
   void process_log_();
   void log_entry_to_json_(const LogEntry &entry, JsonObject json);
   void publish_log_event_(const LogEntry &entry);
+  void handle_door_sensor_config_action_(const std::string &payload);
   /// Waits until a list the lock keeps sending after its first answer has stopped growing
   CmdResult settle_list_(CmdResult result, size_t size);
 
@@ -129,6 +135,11 @@ class NukiHubLock : public NukiHubComponent {
   // Older locks refuse the statistics requests: after one refusal they are not asked again
   bool general_statistics_supported_{true};
   bool daily_statistics_supported_{true};
+  // The state says whether a door sensor is paired: anything but "unavailable". Kept while
+  // the state is not known, so its entities do not come and go with the connection.
+  bool door_sensor_present_{false};
+  DoorSensorConfig door_sensor_config_{};
+  bool door_sensor_config_supported_{true};
   std::vector<TimeControlEntry> time_control_entries_;
 
   std::vector<LogEntry> log_batch_;

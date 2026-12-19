@@ -44,6 +44,10 @@ SETTINGS = {
     "button_enabled": "buttonEnabled",
     # Keypad 2 on a Smart Lock, and only if keypad/configJson has theftDetection
     "keypad_theft_detection": "keypad_theft_detection",
+    # Smart Lock with a door sensor: the settings of doorSensor/configJson
+    "door_sensor_enabled": "door_sensor_enabled",
+    "door_ajar_logging": "door_ajar_logging",
+    "door_status_mismatch_logging": "door_status_mismatch_logging",
 }
 
 CONFIG_SCHEMA = cv.Schema(

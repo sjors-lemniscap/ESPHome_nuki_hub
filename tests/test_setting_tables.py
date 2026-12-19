@@ -51,12 +51,13 @@ class SettingTables(unittest.TestCase):
     def setUpClass(cls):
         cls.lock = device_settings("nuki_hub_lock.cpp")
         cls.opener = device_settings("nuki_hub_opener.cpp")
-        # Of either device
+        # Of either device, and of a Smart Lock alone
         cls.extra = extra_settings("nuki_hub_accessories.cpp", "NukiHubComponent")
+        cls.lock_extra = extra_settings("nuki_hub_lock.cpp", "NukiHubLock")
 
     def kinds(self, key):
         kinds = [table[key] for table in (self.lock, self.opener) if key in table]
-        return kinds + [self.extra[key][0]] if key in self.extra else kinds
+        return kinds + [table[key][0] for table in (self.extra, self.lock_extra) if key in table]
 
     def test_extra_settings(self):
         self.assertEqual(
@@ -69,8 +70,20 @@ class SettingTables(unittest.TestCase):
                 "keypad_theft_detection": ("switch", "theftDetection", "/keypad/configJson", "/keypad/configAction", "NEEDS_KEYPAD"),
             },
         )
+        door = ("/doorSensor/configJson", "/doorSensor/configAction", "NEEDS_DOOR_SENSOR")
+        self.assertEqual(
+            self.lock_extra,
+            {
+                "door_sensor_enabled": ("switch", "enabled", *door),
+                "door_ajar_timeout": ((0, 255), "doorAjarTimeout", *door),
+                "door_ajar_logging": ("switch", "doorAjarLoggingEnabled", *door),
+                "door_status_mismatch_logging": ("switch", "doorStatusMismatchLoggingEnabled", *door),
+            },
+        )
         # An entity name that is also a key of the configuration topics would be found there first
-        self.assertEqual(set(self.extra) & (set(self.lock) | set(self.opener)), set())
+        names = set(self.extra) | set(self.lock_extra)
+        self.assertEqual(len(names), len(self.extra) + len(self.lock_extra))
+        self.assertEqual(names & (set(self.lock) | set(self.opener)), set())
 
     def test_tables_were_read(self):
         self.assertGreater(len(self.lock), 30)
@@ -98,6 +111,7 @@ class SettingTables(unittest.TestCase):
         self.assertEqual(set(self.lock) - named, set())
         self.assertEqual(set(self.opener) - named, set())
         self.assertEqual(set(self.extra) - named, set())
+        self.assertEqual(set(self.lock_extra) - named, set())
 
 
 if __name__ == "__main__":

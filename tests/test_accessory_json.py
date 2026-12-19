@@ -25,6 +25,7 @@ STRUCTS = {
     "FingerprintEntry": "nuki_accessories.h",
     "GeneralStatistics": "nuki_ble_constants.h",
     "DailyStatistics": "nuki_ble_constants.h",
+    "DoorSensorConfig": "nuki_ble_constants.h",
 }
 
 TESTS = r'''
@@ -155,6 +156,21 @@ int main() {
            R"("actionTime":60})");
   }
   {
+    // enabled, doorAjarTimeout, and from newer firmware the two logging switches: read and written alike
+    static_assert(sizeof(DoorSensorConfig) == 4);
+    static_assert(offsetof(DoorSensorConfig, enabled) == 0 && offsetof(DoorSensorConfig, doorAjarTimeout) == 1);
+    static_assert(offsetof(DoorSensorConfig, doorAjarLoggingEnabled) == 2);
+    static_assert(offsetof(DoorSensorConfig, doorStatusMismatchLoggingEnabled) == 3);
+    const uint8_t data[] = {1, 30, 1, 0};
+    assert(form(json_form::door_sensor_config, received<DoorSensorConfig>(data, 4)) ==
+           R"({"enabled":1,"doorAjarTimeout":30,"doorAjarLoggingEnabled":1,"doorStatusMismatchLoggingEnabled":0})");
+    // What the lock left out is not made up
+    assert(form(json_form::door_sensor_config, received<DoorSensorConfig>(data, 3)) ==
+           R"({"enabled":1,"doorAjarTimeout":30,"doorAjarLoggingEnabled":1})");
+    assert(form(json_form::door_sensor_config, received<DoorSensorConfig>(data, 2)) ==
+           R"({"enabled":1,"doorAjarTimeout":30})");
+  }
+  {
     // Activity log entries beyond the documented seven, by their type byte
     auto data_form = [](uint8_t type, const uint8_t *data) {
       JsonDocument doc;
@@ -207,6 +223,7 @@ class AccessoryJsonTests(unittest.TestCase):
         source += region("nuki_hub.cpp", "namespace util {", "}  // namespace util")
         source += region("nuki_hub_accessories.cpp", "namespace json_form {", "}  // namespace json_form")
         source += region("nuki_hub_statistics.cpp", "namespace json_form {", "}  // namespace json_form")
+        source += region("nuki_hub_door_sensor.cpp", "namespace json_form {", "}  // namespace json_form")
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "accessory_test.cpp"
             path.write_text(source + TESTS)
@@ -250,6 +267,31 @@ def discovery_entities():
     rows = re.findall(r'\{"(\w+)", "(\w+)", "[^"]+", "(/[\w/]+)",\s+(?:nullptr|"[^"]*"),\s+([\w |]+), (?:true|false),', table)
     assert len(rows) == table.count("{\""), "a row of EXTRA_ENTITIES was not understood"
     return {name: (component, topic, needs) for component, name, topic, needs in rows}
+
+
+class DoorSensor(unittest.TestCase):
+    def test_command_numbers(self):
+        # The write shares its number with the Opener's continuous mode
+        source = (COMPONENT / "nuki_ble_constants.h").read_text()
+        for name, number in (("SetDoorSensorConfig", "0x0057"), ("ContinuousModeAction", "0x0057"),
+                             ("RequestDoorSensorConfig", "0x0058"), ("DoorSensorConfig", "0x0059")):
+            self.assertRegex(source, rf"\n  {name}\s+= {number},")
+
+    def test_settings_the_command_takes(self):
+        source = (COMPONENT / "nuki_hub_door_sensor.cpp").read_text()
+        keys = re.findall(r'"(\w+)"', re.search(r"KEYS\[SETTINGS\] = \{(.*?)\};", source, re.S).group(1))
+        self.assertEqual(keys, ["enabled", "doorAjarTimeout", "doorAjarLoggingEnabled",
+                                "doorStatusMismatchLoggingEnabled"])
+        for key in keys:
+            self.assertIn(f'json["{key}"] = config.{key};', source)
+        # Read with a challenge alone, written with the PIN, and never tried twice in a row
+        protocol = (COMPONENT / "nuki_lock_protocol.cpp").read_text()
+        read = protocol[protocol.index("NukiLock::request_door_sensor_config(") :]
+        self.assertIn("CommandType::CommandWithChallenge;", read[: read.index("execute_action")])
+        write = protocol[protocol.index("NukiLock::set_door_sensor_config(") :]
+        self.assertIn("CommandType::CommandWithChallengeAndPin;", write[: write.index("execute_action")])
+        query = source[source.index("NukiHubLock::make_door_sensor_config_operation()") :]
+        self.assertIn("op.retry = false;", query[: query.index("op.step")])
 
 
 class ActivityLog(unittest.TestCase):

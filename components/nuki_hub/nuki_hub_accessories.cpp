@@ -140,9 +140,9 @@ Operation NukiHubComponent::make_keypad_info_operation_() {
   return op;
 }
 
-void NukiHubComponent::answer_keypad2_(const char *plain_topic, const char *json_topic, const std::string &request_id,
-                                       const std::string &action, const char *result, bool refused_by_device,
-                                       uint32_t received_at) {
+void NukiHubComponent::answer_on_(const char *plain_topic, const char *json_topic, const std::string &request_id,
+                                  const std::string &action, const char *result, bool refused_by_device,
+                                  uint32_t received_at) {
   this->publish_(plain_topic, this->interrupted_ && strcmp(result, "error") == 0 ? "interrupted" : result);
   this->publish_result_(json_topic, request_id, action, result, refused_by_device, received_at);
 }
@@ -189,8 +189,7 @@ void NukiHubComponent::handle_keypad_config_action_(const std::string &payload) 
   const std::string request_id = util::request_id(payload);
   const uint32_t received_at = millis();
   auto answer = [this, &request_id, received_at](const char *text) {
-    this->answer_keypad2_("/keypad/configCommandResult", "/keypad/configResult", request_id, "", text, false,
-                          received_at);
+    this->answer_on_("/keypad/configCommandResult", "/keypad/configResult", request_id, "", text, false, received_at);
   };
 
   if (!this->keypad_control_) {
@@ -286,9 +285,9 @@ void NukiHubComponent::handle_keypad_config_action_(const std::string &payload) 
   op.done = [this, write, request_id, received_at](CmdResult result) {
     ESP_LOGI(TAG, "%s keypad settings change: %s", this->kind(),
              write->verdict != nullptr ? write->verdict : result_to_string(result));
-    this->answer_keypad2_("/keypad/configCommandResult", "/keypad/configResult", request_id, "",
-                          write->verdict != nullptr ? write->verdict : result_to_string(result),
-                          write->verdict == nullptr && result == CmdResult::Failed, received_at);
+    this->answer_on_("/keypad/configCommandResult", "/keypad/configResult", request_id, "",
+                     write->verdict != nullptr ? write->verdict : result_to_string(result),
+                     write->verdict == nullptr && result == CmdResult::Failed, received_at);
     if (result == CmdResult::Success) {
       this->want_keypad_config_ = true;
     }
@@ -307,8 +306,8 @@ void NukiHubComponent::handle_fingerprint_action_(const std::string &payload) {
   const uint32_t received_at = millis();
   std::string action;
   auto answer = [this, &request_id, &action, received_at](const char *text) {
-    this->answer_keypad2_("/keypad/fingerprintCommandResult", "/keypad/fingerprintResult", request_id, action, text,
-                          false, received_at);
+    this->answer_on_("/keypad/fingerprintCommandResult", "/keypad/fingerprintResult", request_id, action, text, false,
+                     received_at);
   };
 
   if (!this->keypad_control_) {
@@ -363,8 +362,8 @@ void NukiHubComponent::handle_fingerprint_action_(const std::string &payload) {
   };
   op.done = [this, request_id, action, received_at](CmdResult result) {
     ESP_LOGI(TAG, "%s fingerprint %s: %s", this->kind(), action.c_str(), result_to_string(result));
-    this->answer_keypad2_("/keypad/fingerprintCommandResult", "/keypad/fingerprintResult", request_id, action,
-                          result_to_string(result), result == CmdResult::Failed, received_at);
+    this->answer_on_("/keypad/fingerprintCommandResult", "/keypad/fingerprintResult", request_id, action,
+                     result_to_string(result), result == CmdResult::Failed, received_at);
     if (result == CmdResult::Success) {
       this->want_fingerprints_ = true;
     }
