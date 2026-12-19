@@ -247,7 +247,9 @@ enum class LoggingType : uint8_t {
   LockAction                = 0x02,
   Calibration               = 0x03,
   KeypadAction              = 0x05,
-  DoorbellRecognition       = 0x06
+  DoorbellRecognition       = 0x06,
+  // Not in the published API, taken from the official app
+  FirmwareUpdate            = 0x0A    // data: the installed version, 3 bytes
 };
 
 struct __attribute__((packed)) LogEntry {

@@ -33,7 +33,7 @@ static const Name COMPLETION[] = {
 };
 static const Name LOGGING_TYPES[] = {
     {0x01, "LoggingEnabled"}, {0x02, "LockAction"}, {0x03, "Calibration"}, {0x05, "KeypadAction"},
-    {0x06, "DoorbellRecognition"},
+    {0x06, "DoorbellRecognition"}, {0x0A, "FirmwareUpdate"},
 };
 static const Name FOB_ACTIONS[] = {
     {0, "No Action"}, {1, "Toggle RTO"}, {2, "Activate RTO"}, {3, "Deactivate RTO"}, {7, "Open"}, {8, "Ring"},
@@ -1006,6 +1006,9 @@ void NukiHubOpener::log_entry_to_json_(const opener::LogEntry &log, JsonObject e
       entry["codeId"] = 256U * log.data[7] + log.data[6];
       break;
     }
+    case opener::LoggingType::FirmwareUpdate:
+      json_form::firmware_update(log.data, entry);
+      break;
     default:
       break;
   }
@@ -1057,6 +1060,13 @@ void NukiHubOpener::process_log_() {
       }
       if (log.loggingType == opener::LoggingType::DoorbellRecognition) {
         this->publish_ring_((log.data[0] & 3) == 0);
+      }
+      if (log.loggingType == opener::LoggingType::FirmwareUpdate) {
+        // Retained, so it is still known later when the Opener was last updated and to what
+        char time[20];
+        util::date_time(time, log.timeStampYear, log.timeStampMonth, log.timeStampDay, log.timeStampHour,
+                        log.timeStampMinute, log.timeStampSecond);
+        this->publish_last_firmware_update_(time, log.data);
       }
     }
   }

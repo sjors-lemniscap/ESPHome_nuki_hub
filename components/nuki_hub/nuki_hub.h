@@ -388,6 +388,8 @@ class NukiHubComponent : public Component, public SmartlockEventHandler {
   void publish_log_marker_();
   /// One activity log entry as an event: `event/keypad`, `event/action` or `event/ring`
   void publish_event_(const char *type, JsonObject entry);
+  /// A firmware update found in the activity log, kept on info/lastFirmwareUpdateJson
+  void publish_last_firmware_update_(const char *time, const uint8_t *version);
   void note_invalid_code_();
   void check_bluetooth_watchdog_(uint32_t now);
   /// Brings the entities of the ESPHome API up to date
@@ -489,8 +491,9 @@ class NukiHubComponent : public Component, public SmartlockEventHandler {
   bool want_general_statistics_{false};
   bool want_daily_statistics_{false};
   Keypad2Config keypad_config_{};
-  /// Whether the entities of the keypad were announced or taken back the last time
-  bool discovery_keypad_{false};
+  /// What the device had (a keypad, ...) when its entities were last announced or taken back
+  uint8_t discovery_presence_{0};
+  uint8_t discovery_presence_now_() const;
   bool fingerprint_settling_{false};
   size_t fingerprint_last_size_{0};
   uint32_t fingerprint_last_change_{0};
@@ -710,6 +713,14 @@ bool fingerprint_id_from_hex(const char *hex, uint8_t out[32]);
 void general_statistics(const GeneralStatistics &stats, JsonObject json);
 /// One day of the lock's statistics. Voltages arrive in millivolts, currents in milliamperes.
 void daily_statistics(const DailyStatistics &stats, JsonObject json);
+/// The three version bytes of a firmware update log entry, as "firmwareVersion"
+void firmware_update(const uint8_t *version, JsonObject json);
+/// The two data bytes of a keypad error log entry
+void keypad_error(const uint8_t *data, JsonObject json);
+/// The data of the Smart Lock's log entry types beyond the documented seven (the type byte:
+/// 8 door sensor warning, 9 keypad error, 10 firmware update, 12 firmware update error,
+/// 14 keypad theft detection). Other types add nothing.
+void lock_log_data(uint8_t type, const uint8_t *data, JsonObject json);
 }  // namespace json_form
 
 namespace util {

@@ -11,7 +11,10 @@ Three ways, which can be combined:
   the door sensor battery (disabled until enabled in Home Assistant), signal, state, last user and
   keypad entry count, announced below `homeassistant/`. With a keypad also its battery
   voltage, temperature and firmware version (from `keypad/infoJson`, a Keypad 2 only); they
-  are taken back when the device has no keypad.
+  are taken back when the device has no keypad. From the activity log: the last firmware
+  update (version and time), and for a Smart Lock with a keypad the last keypad error and
+  the last keypad theft detection. All of these are listed under
+  [Entities of MQTT discovery](#entities-of-mqtt-discovery).
 - **ESPHome API**: `lock`, `binary_sensor`, `sensor` and `text_sensor` platforms. Besides
   the entities they name, each takes `topics:`, a list of entities that follow anything the
   device publishes (see below).
@@ -208,6 +211,39 @@ Every authorization and every time control entry is a switch that enables and di
 like the keypad entries with `keypad_topic_per_entry`. Switches of entries that are gone
 are withdrawn, also those left from before a restart. Mind that the keypad and the apps are
 authorizations themselves: switching one off locks it out.
+
+### Entities of MQTT discovery
+
+Besides the lock, the battery, ring, signal, state, last user and keypad entry entities and
+the settings above. "Needs" says when an entity is announced; without it the entity is taken
+back.
+
+| Entity | Kind | Reads | Needs |
+| --- | --- | --- | --- |
+| Keypad battery voltage, Keypad temperature, Keypad firmware version | sensor | `keypad/infoJson` | a keypad (values come from a Keypad 2 only) |
+| Last firmware update | sensor | `info/lastFirmwareUpdateJson`: version and time | |
+| Keypad last theft detection | sensor | `keypad/lastTheftDetection` | a Smart Lock with a keypad |
+| Keypad last error | sensor | `keypad/lastErrorJson`: time and error source | a Smart Lock with a keypad |
+
+The three from the activity log stay unknown until the log holds such an entry that was not
+published before.
+
+Over the ESPHome API the same values are entities from topics, see above:
+
+```yaml
+text_sensor:
+  - platform: nuki_hub
+    nuki_hub_id: front_door
+    topics:
+      - topic: /info/lastFirmwareUpdateJson
+        key: firmwareVersion
+        name: Last firmware update
+      - topic: /keypad/lastTheftDetection
+        name: Keypad last theft detection
+      - topic: /keypad/lastErrorJson
+        key: time
+        name: Keypad last error
+```
 
 ### After a start
 

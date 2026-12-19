@@ -80,6 +80,40 @@ bool fingerprint_id_from_hex(const char *hex, uint8_t out[32]) {
   return true;
 }
 
+void firmware_update(const uint8_t *version, JsonObject json) {
+  char text[16];
+  snprintf(text, sizeof(text), "%d.%d.%d", version[0], version[1], version[2]);
+  json["firmwareVersion"] = text;
+}
+
+void keypad_error(const uint8_t *data, JsonObject json) {
+  json["errorSource"] = data[0];
+  json["completionStatus"] = data[1];
+}
+
+void lock_log_data(uint8_t type, const uint8_t *data, JsonObject json) {
+  switch (type) {
+    case 0x08:  // door sensor warning
+      json["warningType"] = data[0];
+      json["ajarTimeout"] = data[1];
+      break;
+    case 0x09:  // keypad error
+      keypad_error(data, json);
+      break;
+    case 0x0A:  // firmware update
+      firmware_update(data, json);
+      break;
+    case 0x0C:  // firmware update error
+      json["error"] = data[0];
+      break;
+    case 0x0E:  // keypad theft detection
+      json["completionStatus"] = data[0];
+      break;
+    default:
+      break;
+  }
+}
+
 }  // namespace json_form
 
 // --------------------------------------------------------------------------------------------

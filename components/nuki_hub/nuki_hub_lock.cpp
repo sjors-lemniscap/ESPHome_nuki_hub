@@ -1347,6 +1347,33 @@ void NukiHubLock::log_entry_to_json_(const LogEntry &log, JsonObject entry) {
       }
       break;
     default:
+      json_form::lock_log_data((uint8_t) log.loggingType, log.data, entry);
+      break;
+  }
+}
+
+// The latest of the rare entries worth a topic of their own: a keypad fault, a keypad that
+// was moved, a firmware update. Retained, so it is still known later when each last happened.
+void NukiHubLock::publish_log_event_(const LogEntry &log) {
+  char time[20];
+  util::date_time(time, log.timeStampYear, log.timeStampMonth, log.timeStampDay, log.timeStampHour,
+                  log.timeStampMinute, log.timeStampSecond);
+  switch (log.loggingType) {
+    case LoggingType::KeypadTheftDetection:
+      this->publish_("/keypad/lastTheftDetection", time);
+      break;
+    case LoggingType::KeypadError: {
+      JsonDocument doc(json_memory());
+      JsonObject json = doc.to<JsonObject>();
+      json["time"] = time;
+      json_form::keypad_error(log.data, json);
+      this->publish_json_("/keypad/lastErrorJson", doc);
+      break;
+    }
+    case LoggingType::FirmwareUpdate:
+      this->publish_last_firmware_update_(time, log.data);
+      break;
+    default:
       break;
   }
 }
@@ -1392,6 +1419,7 @@ void NukiHubLock::process_log_() {
       } else if (log.loggingType == LoggingType::LockAction) {
         this->publish_event_("action", entry);
       }
+      this->publish_log_event_(log);
     }
   }
 

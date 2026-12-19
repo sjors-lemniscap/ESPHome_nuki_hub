@@ -1957,6 +1957,40 @@ void NukiHubComponent::publish_keypad_entry_discovery_(uint16_t code_id, const s
 static const char *const KEYPAD_INFO_SENSORS[] = {"keypad_battery_voltage", "keypad_temperature",
                                                   "keypad_firmware_version"};
 
+// What an entity needs to make sense. Without it the entity is taken back; one that needs a
+// Smart Lock is never announced for an Opener.
+enum : uint8_t { NEEDS_KEYPAD = 1, NEEDS_LOCK = 8 };
+
+uint8_t NukiHubComponent::discovery_presence_now_() const {
+  return (this->has_keypad() ? NEEDS_KEYPAD : 0) | (strcmp(this->kind(), "lock") == 0 ? NEEDS_LOCK : 0);
+}
+
+// Entities that only read a topic
+struct DiscoveryEntity {
+  const char *component;
+  const char *object;
+  const char *name;
+  const char *topic;
+  /// nullptr: the payload as it is
+  const char *value_template;
+  uint8_t needs;
+  bool enabled;
+  const char *icon;
+  const char *device_class;
+  const char *state_class;
+  const char *unit;
+};
+
+static const DiscoveryEntity EXTRA_ENTITIES[] = {
+    {"sensor", "last_firmware_update", "Last firmware update", "/info/lastFirmwareUpdateJson",
+     "{{ value_json.firmwareVersion }} ({{ value_json.time }})", 0, true, "mdi:update", nullptr, nullptr, nullptr},
+    {"sensor", "keypad_last_theft_detection", "Keypad last theft detection", "/keypad/lastTheftDetection", nullptr,
+     NEEDS_KEYPAD | NEEDS_LOCK, true, "mdi:shield-alert", nullptr, nullptr, nullptr},
+    {"sensor", "keypad_last_error", "Keypad last error", "/keypad/lastErrorJson",
+     "{{ value_json.time }} (source {{ value_json.errorSource }})", NEEDS_KEYPAD | NEEDS_LOCK, true,
+     "mdi:alert-circle", nullptr, nullptr, nullptr},
+};
+
 void NukiHubComponent::publish_discovery_(uint32_t nuki_id, const std::string &name, const std::string &firmware) {
   if (nuki_id != this->discovery_nuki_id_ || firmware != this->discovery_firmware_) {
     this->discovery_cursor_ = 0;
@@ -1965,7 +1999,7 @@ void NukiHubComponent::publish_discovery_(uint32_t nuki_id, const std::string &n
   this->discovery_firmware_ = firmware;
   this->discovery_device_name_ = name.empty() ? std::string("Nuki ") + this->kind() : name;
 #ifdef USE_MQTT
-  if (this->discovery_published_ && this->discovery_keypad_ != this->has_keypad()) {
+  if (this->discovery_published_ && this->discovery_presence_ != this->discovery_presence_now_()) {
     // A keypad was added or removed: its entities are announced or taken back
     this->discovery_published_ = false;
     this->discovery_cursor_ = 0;
@@ -2037,6 +2071,11 @@ void NukiHubComponent::publish_discovery_(uint32_t nuki_id, const std::string &n
   char uid[24];
   snprintf(uid, sizeof(uid), "nuki_%08" PRIx32, nuki_id);
   const std::string base = this->topic_prefix_ + "/" + this->kind();
+  if (this->discovery_cursor_ == 0) {
+    // The calls that follow keep to what was there when the first one started
+    this->discovery_presence_ = this->discovery_presence_now_();
+  }
+  const uint8_t present = this->discovery_presence_;
 
   // A few entities per call, with memory to spare: loop() comes back for the rest. On a
   // board without PSRAM forty of these at once are more than may wait for the broker.
@@ -2112,7 +2151,7 @@ void NukiHubComponent::publish_discovery_(uint32_t nuki_id, const std::string &n
     json["value_template"] = "{{ 'ON' if value_json.keypadCritical | int == 1 else 'OFF' }}";
   });
   // From keypad/infoJson, which only a device with a keypad is asked for
-  const bool keypad = this->has_keypad();
+  const bool keypad = (present & NEEDS_KEYPAD) != 0;
   if (keypad) {
     announce("sensor", "keypad_battery_voltage", [&](JsonObject json) {
       json["name"] = "Keypad battery voltage";
@@ -2200,6 +2239,38 @@ void NukiHubComponent::publish_discovery_(uint32_t nuki_id, const std::string &n
     json["name"] = "State";
     json["state_topic"] = base + "/state";
   });
+  for (const auto &entity : EXTRA_ENTITIES) {
+    if ((entity.needs & NEEDS_LOCK) != 0 && (present & NEEDS_LOCK) == 0) {
+      continue;
+    }
+    if ((entity.needs & ~present) != 0) {
+      retract(entity.component, entity.object);
+      continue;
+    }
+    announce(entity.component, entity.object, [&](JsonObject json) {
+      json["name"] = entity.name;
+      json["entity_category"] = "diagnostic";
+      json["state_topic"] = base + entity.topic;
+      if (entity.value_template != nullptr) {
+        json["value_template"] = entity.value_template;
+      }
+      if (!entity.enabled) {
+        json["enabled_by_default"] = false;
+      }
+      if (entity.icon != nullptr) {
+        json["icon"] = entity.icon;
+      }
+      if (entity.device_class != nullptr) {
+        json["device_class"] = entity.device_class;
+      }
+      if (entity.state_class != nullptr) {
+        json["state_class"] = entity.state_class;
+      }
+      if (entity.unit != nullptr) {
+        json["unit_of_measurement"] = entity.unit;
+      }
+    });
+  }
   // Settings: read from the configuration topics, written through configuration/action
   for (const auto &setting : this->discovery_settings()) {
     const bool number = setting.max > setting.min;
@@ -2236,8 +2307,13 @@ void NukiHubComponent::publish_discovery_(uint32_t nuki_id, const std::string &n
     return;
   }
   this->discovery_published_ = true;
-  this->discovery_keypad_ = keypad;
   ESP_LOGI(TAG, "Announced the %s to Home Assistant on %s", this->kind(), this->discovery_prefix_.c_str());
+  if (this->discovery_presence_ != this->discovery_presence_now_()) {
+    // Changed while the entities were on their way: once more
+    this->discovery_published_ = false;
+    this->discovery_cursor_ = 0;
+    this->discovery_pending_ = true;
+  }
 #endif
 }
 
@@ -2568,6 +2644,14 @@ void NukiHubComponent::publish_event_(const char *type, JsonObject entry) {
 }
 
 // Several wrong codes within a short time: someone is guessing
+void NukiHubComponent::publish_last_firmware_update_(const char *time, const uint8_t *version) {
+  JsonDocument doc(json_memory());
+  JsonObject json = doc.to<JsonObject>();
+  json["time"] = time;
+  json_form::firmware_update(version, json);
+  this->publish_json_("/info/lastFirmwareUpdateJson", doc);
+}
+
 void NukiHubComponent::note_invalid_code_() {
   if (this->invalid_code_alert_count_ == 0) {
     return;

@@ -18,6 +18,7 @@ All below `<prefix>/opener` or `<prefix>/lock`. Topics in the "write" rows are s
 | `statistics/generalJson` | read | Smart Lock only: the lock's lifetime counters, `firstCalibration`, `calibrationCount`, `lockActionCount`, `unlatchCount`, `lastReboot`, `lastCharge`, `initialBatteryVoltage` (V), `actionsDuringBatteryCycle` and `unexpectedReboots`. Refreshed together with the device configuration. A lock that refuses the request is not asked again until the ESP32 restarts |
 | `statistics/dailyJson` | read | Smart Lock only: the lock's statistics of the last days (up to five) as a JSON list, one object per day: `date`, successful and erroneous lock and unlatch actions, average and maximum motor current, lowest battery start voltage (V), incoming and outgoing commands, minimum, maximum and average temperature, door sensor status changes, battery percentage range and idle, connection and action time. Refreshed together with the device configuration, and not asked again after a refusal either |
 | `info/firmwareVersion`, `info/hardwareVersion` | read | of the Nuki device |
+| `info/lastFirmwareUpdateJson` | read | the latest firmware update found in the activity log: `time` and `firmwareVersion`. Retained, written when a new log entry of that type is read |
 | `action` | write | `activateRTO`, `deactivateRTO`, `electricStrikeActuation`, `activateCM`, `deactivateCM` (Opener); `unlock`, `lock`, `unlatch`, `lockNgo`, `lockNgoUnlatch`, `fullLock` (Smart Lock); `fobAction1` to `3`. Answered on the same topic with `ack`, `unknown_action`, or `denied` while not paired |
 | `commandResult` | read | result of the action: `success`, `failed`, `timeOut`, `busy`, `notPaired`, `error` |
 | `query/lockstate`, `query/config`, `query/battery`, `query/keypad` | write | `1` reads again, and is answered with `0` on the same topic |
@@ -27,6 +28,8 @@ All below `<prefix>/opener` or `<prefix>/lock`. Topics in the "write" rows are s
 | `keypad/count` | read | their number |
 | `keypad/actionJson` | write | Names longer than 20 characters are cut off.  `{"action":"add","name":"...","code":345678,"enabled":1,"timeLimited":1,"allowedFrom":"2026-09-17 08:00:00","allowedUntil":"2026-09-17 10:00:00","allowedWeekdays":["mon","tue"],"allowedFromTime":"08:00","allowedUntilTime":"10:00"}`, `update` and `delete` with `codeId` |
 | `keypad/commandResultJson` | read | `success` or the reason it was refused |
+| `keypad/lastErrorJson` | read | Smart Lock only: the latest keypad error found in the activity log, `time`, `errorSource` and `completionStatus`. Retained |
+| `keypad/lastTheftDetection` | read | Smart Lock only: when the activity log last recorded that the keypad was moved (keypad theft detection), as `YYYY-MM-DD hh:mm:ss`. Retained |
 | `keypad/infoJson` | read | what the lock or opener last heard from a Keypad 2: `nukiId`, `type`, `firmwareVersion`, `hardwareRevision`, `batteryVoltage` (V), `temperature` and `lastUpdate`. Refreshed together with the battery report. Not published for a Keypad 1 (the device refuses the request) |
 | `keypad/configJson` | read | the settings of a Keypad 2: `updatePending`, `ledBrightness` (0-5), `batteryType`, `buttonMode` (0-1), `lockAction` (0-4), and on newer firmware `nfcMode`, `nfcPollingInterval` and `theftDetection`. Refreshed together with the device configuration |
 | `keypad/configAction` | write | a JSON object with any of `ledBrightness`, `batteryType`, `buttonMode` and `lockAction` changes those settings: `{"ledBrightness":3}`. Needs `keypad_control` |
@@ -43,7 +46,7 @@ All below `<prefix>/opener` or `<prefix>/lock`. Topics in the "write" rows are s
 | `configuration/basicJson`, `configuration/advancedJson` | read | |
 | `configuration/action` | write | `{"soundLevel":128,"doubleButtonPressAction":"Toggle CM"}` |
 | `configuration/commandResult` | read | one result per setting and `general`, published after the configuration was read back: a setting the device answered `success` to but did not keep is `notApplied` |
-| `log`, `shortLog` | read | the newest entries as a JSON array |
+| `log`, `shortLog` | read | the newest entries as a JSON array. `type` names the entry: besides `LockAction`, `KeypadAction`, `DoorSensor`, `Calibration`, `InitializationRun`, `LoggingEnabled` and `DoorSensorLoggingEnabled` (Opener: `DoorbellRecognition`) also `FirmwareUpdate` (with `firmwareVersion`) and, on a Smart Lock, `KeypadError` (`errorSource`, `completionStatus`), `KeypadTheftDetection` (`completionStatus`), `DoorSensorWarning` (`warningType`, `ajarTimeout`), `FirmwareUpdateError` (`error`) and `ResetToDefaults` |
 | `rollingLog` | read | every new entry once, oldest first, not retained |
 | `lastRollingLog` | read | index of the last entry sent on `rollingLog`, retained. Read back after a restart so nothing is sent twice or left out |
 | `authorizationId`, `authorizationName` | read | of the last action |

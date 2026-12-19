@@ -1,5 +1,6 @@
-"""Host test for what is published about a Keypad 2 and of the lock's statistics: the records
-as the device sends them (sizes and offsets of the packed structs) and their JSON forms.
+"""Host test for what is published about a Keypad 2, of the lock's statistics and of the rarer
+activity log entries: the records as the device sends them (sizes and offsets of the packed
+structs) and their JSON forms. And for the entities announced to Home Assistant from them.
 
 Needs a C++ compiler and the ArduinoJson headers, see test_nuki_hub_util.py.
 """
@@ -147,6 +148,29 @@ int main() {
            R"("maxBatteryPercentage":90,"minBatteryPercentage":80,"idleTime":86400,"connectionTime":3600,)"
            R"("actionTime":60})");
   }
+  {
+    // Activity log entries beyond the documented seven, by their type byte
+    auto data_form = [](uint8_t type, const uint8_t *data) {
+      JsonDocument doc;
+      json_form::lock_log_data(type, data, doc.to<JsonObject>());
+      std::string text;
+      serializeJson(doc, text);
+      return text;
+    };
+    const uint8_t data[5] = {4, 12, 3, 0, 0};
+    assert(data_form(0x08, data) == R"({"warningType":4,"ajarTimeout":12})");
+    assert(data_form(0x09, data) == R"({"errorSource":4,"completionStatus":12})");
+    assert(data_form(0x0A, data) == R"({"firmwareVersion":"4.12.3"})");
+    assert(data_form(0x0C, data) == R"({"error":4})");
+    assert(data_form(0x0E, data) == R"({"completionStatus":4})");
+    // The documented types and the one without data add nothing here
+    for (uint8_t type : {0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x0B, 0x0D, 0x0F, 0xFF}) {
+      assert(data_form(type, data) == "{}");
+    }
+    // Whatever the bytes are, the version fits
+    const uint8_t high[3] = {255, 255, 255};
+    assert(data_form(0x0A, high) == R"({"firmwareVersion":"255.255.255"})");
+  }
   puts("ok");
   return 0;
 }
@@ -199,6 +223,53 @@ class KeypadDiscovery(unittest.TestCase):
         for name in names:
             self.assertEqual(source.count(f'announce("sensor", "{name}"'), 1, name)
         self.assertIn("for (const char *object : KEYPAD_INFO_SENSORS) {\n      retract(\"sensor\", object);", source)
+
+
+def discovery_entities():
+    """object -> (component, topic, needs) of the entities that only read a topic"""
+    source = (COMPONENT / "nuki_hub.cpp").read_text()
+    table = re.search(r"EXTRA_ENTITIES\[\] = \{(.*?)\n\};", source, re.S).group(1)
+    rows = re.findall(r'\{"(\w+)", "(\w+)", "[^"]+", "(/[\w/]+)",\s+(?:nullptr|"[^"]*"),\s+([\w |]+), (?:true|false),', table)
+    assert len(rows) == table.count("{\""), "a row of EXTRA_ENTITIES was not understood"
+    return {name: (component, topic, needs) for component, name, topic, needs in rows}
+
+
+class ActivityLog(unittest.TestCase):
+    def test_entry_types(self):
+        lock = (COMPONENT / "nuki_lock_protocol_constants.h").read_text()
+        types = dict(re.findall(r"(\w+)\s+= (0x[0-9A-F]{2})", re.search(r"enum class LoggingType : uint8_t \{(.*?)\};", lock, re.S).group(1)))
+        self.assertEqual(
+            {name: int(value, 16) for name, value in types.items()},
+            {"LoggingEnabled": 1, "LockAction": 2, "Calibration": 3, "InitializationRun": 4, "KeypadAction": 5,
+             "DoorSensor": 6, "DoorSensorLoggingEnabled": 7, "DoorSensorWarning": 8, "KeypadError": 9,
+             "FirmwareUpdate": 10, "ResetToDefaults": 11, "FirmwareUpdateError": 12, "KeypadTheftDetection": 14},
+        )
+        # Each has its name in the log, none falls through to the number
+        for name in types:
+            self.assertEqual(lock.count(f'strcpy(str, "{name}");'), 1, name)
+        opener = (COMPONENT / "nuki_opener_constants.h").read_text()
+        types = dict(re.findall(r"(\w+)\s+= (0x[0-9A-F]{2})", re.search(r"enum class LoggingType : uint8_t \{(.*?)\};", opener, re.S).group(1)))
+        self.assertEqual(
+            {name: int(value, 16) for name, value in types.items()},
+            {"LoggingEnabled": 1, "LockAction": 2, "Calibration": 3, "KeypadAction": 5, "DoorbellRecognition": 6,
+             "FirmwareUpdate": 10},
+        )
+        names = re.search(r"LOGGING_TYPES\[\] = \{(.*?)\};", (COMPONENT / "nuki_hub_opener.cpp").read_text(), re.S).group(1)
+        self.assertEqual({name: int(value, 16) for value, name in re.findall(r'\{(0x[0-9A-F]{2}), "(\w+)"\}', names)},
+                         {name: int(value, 16) for name, value in types.items()})
+
+    def test_latest_entries_have_sensors(self):
+        entities = discovery_entities()
+        self.assertEqual(entities["last_firmware_update"], ("sensor", "/info/lastFirmwareUpdateJson", "0"))
+        # Only a Smart Lock writes these two, and only with a keypad
+        self.assertEqual(entities["keypad_last_theft_detection"],
+                         ("sensor", "/keypad/lastTheftDetection", "NEEDS_KEYPAD | NEEDS_LOCK"))
+        self.assertEqual(entities["keypad_last_error"],
+                         ("sensor", "/keypad/lastErrorJson", "NEEDS_KEYPAD | NEEDS_LOCK"))
+        # The topics are written where the entities read them
+        published = "".join((COMPONENT / file).read_text() for file in ("nuki_hub.cpp", "nuki_hub_lock.cpp"))
+        for _, topic, _ in entities.values():
+            self.assertIn(f'("{topic}"', published, topic)
 
 
 if __name__ == "__main__":

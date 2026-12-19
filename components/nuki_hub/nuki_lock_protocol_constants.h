@@ -356,7 +356,14 @@ enum class LoggingType : uint8_t {
   InitializationRun         = 0x04,
   KeypadAction              = 0x05,
   DoorSensor                = 0x06,
-  DoorSensorLoggingEnabled  = 0x07
+  DoorSensorLoggingEnabled  = 0x07,
+  // Not in the published API, taken from the official app
+  DoorSensorWarning         = 0x08,   // data: warning type, ajar timeout
+  KeypadError               = 0x09,   // data: error source, completion status
+  FirmwareUpdate            = 0x0A,   // data: the installed version, 3 bytes
+  ResetToDefaults           = 0x0B,
+  FirmwareUpdateError       = 0x0C,   // data: error code
+  KeypadTheftDetection      = 0x0E    // data: completion status
 };
 
 struct __attribute__((packed)) InternalLogEntry {
@@ -609,6 +616,24 @@ inline void logging_type_to_string(const LoggingType state, char* str) {
       break;
     case LoggingType::DoorSensorLoggingEnabled:
       strcpy(str, "DoorSensorLoggingEnabled");
+      break;
+    case LoggingType::DoorSensorWarning:
+      strcpy(str, "DoorSensorWarning");
+      break;
+    case LoggingType::KeypadError:
+      strcpy(str, "KeypadError");
+      break;
+    case LoggingType::FirmwareUpdate:
+      strcpy(str, "FirmwareUpdate");
+      break;
+    case LoggingType::ResetToDefaults:
+      strcpy(str, "ResetToDefaults");
+      break;
+    case LoggingType::FirmwareUpdateError:
+      strcpy(str, "FirmwareUpdateError");
+      break;
+    case LoggingType::KeypadTheftDetection:
+      strcpy(str, "KeypadTheftDetection");
       break;
     default:
       sprintf(str, "%u", static_cast<unsigned>(state));

@@ -459,6 +459,15 @@ void log_log_entry(LogEntry logEntry, bool debug) {
       ESP_LOGD(TAG, "Logging enabled: %u", (unsigned int)logEntry.data[0]);
       break;
     }
+    case LoggingType::DoorSensorWarning:
+    case LoggingType::KeypadError:
+    case LoggingType::FirmwareUpdate:
+    case LoggingType::ResetToDefaults:
+    case LoggingType::FirmwareUpdateError:
+    case LoggingType::KeypadTheftDetection: {
+      ESP_LOGD(TAG, "Data: %u %u %u", (unsigned int)logEntry.data[0], (unsigned int)logEntry.data[1], (unsigned int)logEntry.data[2]);
+      break;
+    }
     default:
       ESP_LOGW(TAG, "Unknown logging type");
       break;
