@@ -72,6 +72,15 @@ class NukiLock : public NukiBle {
     CmdResult request_battery_report(BatteryReport* retrievedBatteryReport);
 
     /**
+     * @brief Reads the lock's lifetime counters: lock and unlatch actions, calibrations, the
+     * last reboot and charge dates, unexpected reboots. One step per call. A lock that
+     * completes the command without the record: CmdResult::Failed.
+     *
+     * @param retrievedGeneralStatistics filled when the result is Success
+     */
+    CmdResult request_general_statistics(GeneralStatistics* retrievedGeneralStatistics);
+
+    /**
      * @brief Reports the (emulated) door sensor state to the lock via BLE (0x0092).
      *        Frame: [deviceState=0x10][0x00][doorFlag: 0x00=closed, >=0x01=open][0x00]
      *        + challenge nonce (appended by the challenge state machine), no PIN.
@@ -626,6 +635,8 @@ class NukiLock : public NukiBle {
     WifiConfig wifi_config_;
     WifiConfigForMigration wifi_config_for_migration_;
     GeneralStatistics general_statistics_;
+    bool general_statistics_received_{false};
+    bool general_statistics_request_started_{false};
     DailyStatistics daily_statistics_;
     DoorSensorConfig door_sensor_config_;
 };

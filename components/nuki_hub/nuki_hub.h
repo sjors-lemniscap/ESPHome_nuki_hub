@@ -274,6 +274,9 @@ class NukiHubComponent : public Component, public SmartlockEventHandler {
   virtual Operation make_config_operation() = 0;
   virtual Operation make_battery_operation() = 0;
   virtual Operation make_time_control_operation() = 0;
+  /// The counters a device keeps about itself, read with its configuration. Without a step:
+  /// this device has none, or refused the request before.
+  virtual Operation make_general_statistics_operation() { return {}; }
   /// Reads the activity log from `start_index` on (0: only the newest entries)
   virtual Operation make_log_operation() = 0;
   /// `timeout` in minutes for actions that take one (continuous mode of an Opener), 0 for none
@@ -482,6 +485,7 @@ class NukiHubComponent : public Component, public SmartlockEventHandler {
   bool want_keypad_info_{false};
   AccessoryInfo keypad_info_{};
   bool want_keypad_config_{false};
+  bool want_general_statistics_{false};
   Keypad2Config keypad_config_{};
   /// Whether the entities of the keypad were announced or taken back the last time
   bool discovery_keypad_{false};
@@ -700,6 +704,8 @@ void keypad2_config(const Keypad2Config &config, JsonObject json);
 void fingerprint_entry(const FingerprintEntry &entry, JsonObject json);
 /// Reads 64 hex digits into 32 bytes. False when the text is anything else.
 bool fingerprint_id_from_hex(const char *hex, uint8_t out[32]);
+/// The lock's lifetime counters. Voltages arrive in millivolts.
+void general_statistics(const GeneralStatistics &stats, JsonObject json);
 }  // namespace json_form
 
 namespace util {

@@ -46,6 +46,7 @@ class NukiHubLock : public NukiHubComponent {
   Operation make_config_operation() override;
   Operation make_battery_operation() override;
   Operation make_time_control_operation() override;
+  Operation make_general_statistics_operation() override;
   Operation make_log_operation() override;
   bool queue_action(const std::string &action, const std::string &request_id, uint8_t timeout = 0) override;
   void queue_log_range(uint32_t from, uint32_t to, const std::string &request_id) override;
@@ -122,6 +123,9 @@ class NukiHubLock : public NukiHubComponent {
   bool advanced_config_valid_{false};
   uint8_t config_stage_{0};
   BatteryReport battery_report_;
+  GeneralStatistics general_statistics_{};
+  // Older locks refuse the statistics requests: after one refusal they are not asked again
+  bool general_statistics_supported_{true};
   std::vector<TimeControlEntry> time_control_entries_;
 
   std::vector<LogEntry> log_batch_;

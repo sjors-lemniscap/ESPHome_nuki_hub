@@ -1,5 +1,5 @@
-"""Host test for what is published about a Keypad 2: the records as the device sends them
-(sizes and offsets of the packed structs) and their JSON forms.
+"""Host test for what is published about a Keypad 2 and of the lock's statistics: the records
+as the device sends them (sizes and offsets of the packed structs) and their JSON forms.
 
 Needs a C++ compiler and the ArduinoJson headers, see test_nuki_hub_util.py.
 """
@@ -21,6 +21,7 @@ STRUCTS = {
     "Keypad2Config": "nuki_accessories.h",
     "NewKeypad2Config": "nuki_accessories.h",
     "FingerprintEntry": "nuki_accessories.h",
+    "GeneralStatistics": "nuki_ble_constants.h",
 }
 
 TESTS = r'''
@@ -107,6 +108,26 @@ int main() {
     assert(!json_form::fingerprint_id_from_hex((hex.substr(0, 62) + "-1").c_str(), id));
     assert(!json_form::fingerprint_id_from_hex((hex.substr(0, 62) + "0x").c_str(), id));
   }
+  {
+    static_assert(sizeof(GeneralStatistics) == 31);
+    static_assert(offsetof(GeneralStatistics, lastRebootDateYear) == 11);
+    static_assert(offsetof(GeneralStatistics, initialBatteryVoltage) == 25);
+    const uint8_t data[] = {1, 0xE8, 0x07, 3, 14, 4, 0, 0x10, 0x27, 0xE8, 0x03, 0xEA, 0x07, 12, 1, 6, 7, 8,
+                            0xEA, 0x07, 11, 30, 22, 5, 0, 0x70, 0x17, 200, 0, 2, 0};
+    static_assert(sizeof(data) == sizeof(GeneralStatistics));
+    assert(form(json_form::general_statistics, received<GeneralStatistics>(data, sizeof(data))) ==
+           R"({"version":1,"firstCalibration":"2024-03-14","calibrationCount":4,"lockActionCount":10000,)"
+           R"("unlatchCount":1000,"lastReboot":"2026-12-01 06:07:08","lastCharge":"2026-11-30 22:05:00",)"
+           R"("initialBatteryVoltage":6,"actionsDuringBatteryCycle":200,"unexpectedReboots":2})");
+    // Whatever the device sends, the date fits
+    GeneralStatistics odd{};
+    odd.firstCalibrationYear = 65535;
+    odd.firstCalibrationMonth = 255;
+    odd.firstCalibrationDay = 255;
+    JsonDocument doc;
+    json_form::general_statistics(odd, doc.to<JsonObject>());
+    assert(strlen(doc["firstCalibration"].as<const char *>()) == 10);
+  }
   puts("ok");
   return 0;
 }
@@ -136,6 +157,7 @@ class AccessoryJsonTests(unittest.TestCase):
         source += "".join(struct_source(name) for name in STRUCTS)
         source += region("nuki_hub.cpp", "namespace util {", "}  // namespace util")
         source += region("nuki_hub_accessories.cpp", "namespace json_form {", "}  // namespace json_form")
+        source += region("nuki_hub_statistics.cpp", "namespace json_form {", "}  // namespace json_form")
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "accessory_test.cpp"
             path.write_text(source + TESTS)

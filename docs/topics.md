@@ -15,6 +15,7 @@ All below `<prefix>/opener` or `<prefix>/lock`. Topics in the "write" rows are s
 | `rssi`, `address`, `statusUpdated`, `retry` | read | |
 | `hybridConnected` | read | Smart Lock with `hybrid_mode`: `1` while the lock is online on its own MQTT |
 | `battery/basicJson`, `battery/advancedJson` | read | JSON |
+| `statistics/generalJson` | read | Smart Lock only: the lock's lifetime counters, `firstCalibration`, `calibrationCount`, `lockActionCount`, `unlatchCount`, `lastReboot`, `lastCharge`, `initialBatteryVoltage` (V), `actionsDuringBatteryCycle` and `unexpectedReboots`. Refreshed together with the device configuration. A lock that refuses the request is not asked again until the ESP32 restarts |
 | `info/firmwareVersion`, `info/hardwareVersion` | read | of the Nuki device |
 | `action` | write | `activateRTO`, `deactivateRTO`, `electricStrikeActuation`, `activateCM`, `deactivateCM` (Opener); `unlock`, `lock`, `unlatch`, `lockNgo`, `lockNgoUnlatch`, `fullLock` (Smart Lock); `fobAction1` to `3`. Answered on the same topic with `ack`, `unknown_action`, or `denied` while not paired |
 | `commandResult` | read | result of the action: `success`, `failed`, `timeOut`, `busy`, `notPaired`, `error` |

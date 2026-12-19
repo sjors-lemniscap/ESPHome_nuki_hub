@@ -1146,6 +1146,8 @@ bool NukiHubComponent::start_next_operation_() {
     this->want_config_ = false;
     // The settings of a Keypad 2 are read together with the configuration of the device
     this->want_keypad_config_ = true;
+    // And what the device counts about itself
+    this->want_general_statistics_ = true;
     this->op_ = this->make_config_operation();
   } else if (this->want_time_) {
     this->want_time_ = false;
@@ -1194,6 +1196,15 @@ bool NukiHubComponent::start_next_operation_() {
       return false;
     }
     this->op_ = this->make_keypad_info_operation_();
+  } else if (this->want_general_statistics_ && this->config_valid()) {
+    this->want_general_statistics_ = false;
+    if (!this->pin_valid_) {
+      return false;
+    }
+    this->op_ = this->make_general_statistics_operation();
+    if (!this->op_.step) {
+      return false;
+    }
   } else if (this->want_fingerprints_ && this->config_valid()) {
     this->want_fingerprints_ = false;
     if (!this->has_keypad() || !this->pin_valid_) {

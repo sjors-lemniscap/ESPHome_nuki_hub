@@ -664,6 +664,32 @@ CmdResult NukiLock::remove_time_control_entry(uint8_t entryId) {
   return this->execute_action(action);
 }
 
+CmdResult NukiLock::request_general_statistics(GeneralStatistics* retrievedGeneralStatistics) {
+  NukiAction action{};
+
+  action.cmdType = CommandType::CommandWithChallengeAndPin;
+  action.command = Command::RequestGeneralStatistics;
+  action.payloadLen = 0;
+
+  // Called once per tick until done: the mark of the record is cleared when the request starts only
+  if (!this->general_statistics_request_started_) {
+    this->general_statistics_received_ = false;
+    this->general_statistics_request_started_ = true;
+  }
+
+  CmdResult result = this->execute_action(action);
+  if (result != CmdResult::Working) {
+    this->general_statistics_request_started_ = false;
+  }
+  if (result == CmdResult::Success) {
+    if (!this->general_statistics_received_) {
+      return CmdResult::Failed;
+    }
+    memcpy(retrievedGeneralStatistics, &this->general_statistics_, sizeof(GeneralStatistics));
+  }
+  return result;
+}
+
 CmdResult NukiLock::retrieve_time_control_entries() {
   NukiAction action{};
 
@@ -1046,7 +1072,12 @@ void NukiLock::handle_return_message(Command returnCode, unsigned char* data, ui
       break;
     }
     case Command::GeneralStatistics : {
+      if (dataLen < 1) {
+        break;
+      }
+      this->general_statistics_ = GeneralStatistics();
       memcpy(&this->general_statistics_, data, std::min<size_t>(dataLen, sizeof(this->general_statistics_)));
+      this->general_statistics_received_ = true;
       if (this->debug_nuki_readable_data_) {
         log_general_statistics(this->general_statistics_, true);
       }
@@ -1081,6 +1112,7 @@ void NukiLock::abort_command() {
   this->advanced_config_write_pending_ = false;
   this->time_control_request_started_ = false;
   this->log_request_started_ = false;
+  this->general_statistics_request_started_ = false;
 }
 
 void NukiLock::log_error_code(uint8_t error_code) {
