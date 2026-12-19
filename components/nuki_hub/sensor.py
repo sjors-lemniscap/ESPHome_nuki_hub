@@ -15,6 +15,7 @@ DEPENDENCIES = ["nuki_hub"]
 
 CONF_RSSI = "rssi"
 CONF_KEYPAD_ENTRIES = "keypad_entries"
+CONF_KEYPAD_FINGERPRINTS = "keypad_fingerprints"
 CONF_TOPICS = "topics"
 CONF_TOPIC = "topic"
 CONF_KEY = "key"
@@ -40,6 +41,13 @@ CONFIG_SCHEMA = cv.Schema(
         cv.Optional(CONF_KEYPAD_ENTRIES): sensor.sensor_schema(
             icon="mdi:dialpad", entity_category=ENTITY_CATEGORY_DIAGNOSTIC, accuracy_decimals=0
         ),
+        # The fingerprints stored on a Keypad 2
+        cv.Optional(CONF_KEYPAD_FINGERPRINTS): sensor.sensor_schema(
+            icon="mdi:fingerprint",
+            state_class=STATE_CLASS_MEASUREMENT,
+            entity_category=ENTITY_CATEGORY_DIAGNOSTIC,
+            accuracy_decimals=0,
+        ),
         # Any topic with a number as its payload: /rssi, /keypad/count, ...
         # With key: one number of a JSON topic, /battery/basicJson and level
         cv.Optional(CONF_TOPICS): cv.ensure_list(
@@ -53,7 +61,7 @@ CONFIG_SCHEMA = cv.Schema(
 
 async def to_code(config):
     parent = await cg.get_variable(config[CONF_NUKI_HUB_ID])
-    for key in (CONF_RSSI, CONF_KEYPAD_ENTRIES):
+    for key in (CONF_RSSI, CONF_KEYPAD_ENTRIES, CONF_KEYPAD_FINGERPRINTS):
         if conf := config.get(key):
             var = await sensor.new_sensor(conf)
             cg.add(getattr(parent, f"set_{key}_sensor")(var))

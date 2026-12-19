@@ -1868,6 +1868,11 @@ Operation NukiHubComponent::make_fingerprint_operation_() {
       json_form::fingerprint_entry(entry, list.add<JsonObject>());
     }
     ESP_LOGI(TAG, "%s fingerprints: %u", this->kind(), (unsigned) entries.size());
+#ifdef USE_SENSOR
+    if (this->keypad_fingerprints_sensor_ != nullptr) {
+      this->keypad_fingerprints_sensor_->publish_state(entries.size());
+    }
+#endif
     // Nuki Hub's topic, and the one this component had before Nuki Hub had any
     this->publish_json_("/keypad/fingerprintsJson", doc);
     this->publish_json_("/fingerprint/json", doc);
@@ -2094,6 +2099,24 @@ static const DiscoveryEntity EXTRA_ENTITIES[] = {
     {"binary_sensor", "keypad_update_pending", "Keypad settings update pending", "/keypad/configJson",
      "{{ 'ON' if value_json.updatePending | int == 1 else 'OFF' }}", NEEDS_KEYPAD, false, nullptr, nullptr, nullptr,
      nullptr},
+    {"sensor", "keypad_fingerprints", "Keypad fingerprints", "/keypad/fingerprintsJson", "{{ value_json | length }}",
+     NEEDS_KEYPAD, true, "mdi:fingerprint", nullptr, "measurement", nullptr},
+    // What a Smart Lock counts about itself
+    {"sensor", "lock_action_count", "Lock actions", "/statistics/generalJson", "{{ value_json.lockActionCount }}",
+     NEEDS_LOCK, true, "mdi:counter", nullptr, "total_increasing", nullptr},
+    {"sensor", "unlatch_count", "Unlatch actions", "/statistics/generalJson", "{{ value_json.unlatchCount }}",
+     NEEDS_LOCK, true, "mdi:counter", nullptr, "total_increasing", nullptr},
+    {"sensor", "unexpected_reboots", "Unexpected reboots", "/statistics/generalJson",
+     "{{ value_json.unexpectedReboots }}", NEEDS_LOCK, true, "mdi:restart-alert", nullptr, "total_increasing", nullptr},
+    {"sensor", "last_reboot", "Last reboot", "/statistics/generalJson", "{{ value_json.lastReboot }}", NEEDS_LOCK,
+     true, "mdi:restart", nullptr, nullptr, nullptr},
+    // Of the newest day in the list, wherever the lock puts it
+    {"sensor", "daily_lock_actions", "Lock actions (latest day)", "/statistics/dailyJson",
+     "{{ (value_json | sort(attribute='date') | last).successfulLockActions }}", NEEDS_LOCK, false,
+     "mdi:calendar-today", nullptr, "measurement", nullptr},
+    {"sensor", "daily_average_temperature", "Average temperature (latest day)", "/statistics/dailyJson",
+     "{{ (value_json | sort(attribute='date') | last).avgTemperature }}", NEEDS_LOCK, false, nullptr, "temperature",
+     "measurement", "°C"},
     // The lock's own Wi-Fi and MQTT client
     {"sensor", "builtin_mqtt_host", "Built-in MQTT broker", "/builtin/mqttJson", "{{ value_json.hostName }}",
      NEEDS_BUILTIN_NETWORK | NEEDS_LOCK, false, "mdi:server-network", nullptr, nullptr, nullptr},

@@ -13,7 +13,9 @@ Three ways, which can be combined:
   voltage, temperature and firmware version (from `keypad/infoJson`, a Keypad 2 only); they
   are taken back when the device has no keypad. From the activity log: the last firmware
   update (version and time), and for a Smart Lock with a keypad the last keypad error and
-  the last keypad theft detection. All of these are listed under
+  the last keypad theft detection. For a Smart Lock its counters (lock and unlatch actions,
+  unexpected reboots, last reboot, and of the latest day the lock actions and the average
+  temperature), with a keypad the number of fingerprints. All of these are listed under
   [Entities of MQTT discovery](#entities-of-mqtt-discovery).
 - **ESPHome API**: `lock`, `binary_sensor`, `sensor` and `text_sensor` platforms. Besides
   the entities they name, each takes `topics:`, a list of entities that follow anything the
@@ -47,6 +49,8 @@ sensor:
       name: Entrance signal
     keypad_entries:
       name: Entrance keypad entries
+    keypad_fingerprints:
+      name: Entrance keypad fingerprints
 
 text_sensor:
   - platform: nuki_hub
@@ -244,6 +248,10 @@ back.
 | Keypad battery type (0 to 2), Keypad button mode (0 or 1), Keypad lock action (0 to 4) | number, disabled until enabled in Home Assistant | the same | a keypad |
 | Keypad theft detection | switch | the same; stays unknown on a device whose `keypad/configJson` has no `theftDetection` | a keypad |
 | Keypad settings update pending | binary sensor, disabled until enabled | `keypad/configJson` | a keypad |
+| Keypad fingerprints | sensor | `keypad/fingerprintsJson`: how many are stored | a keypad (a Keypad 2 has them) |
+| Lock actions, Unlatch actions, Unexpected reboots | sensor, counting up | `statistics/generalJson` | a Smart Lock |
+| Last reboot | sensor | `statistics/generalJson` | a Smart Lock |
+| Lock actions (latest day), Average temperature (latest day) | sensor, disabled until enabled | `statistics/dailyJson`: the day with the latest date | a Smart Lock |
 | Door sensor enabled | switch | `doorSensor/configJson`, writes `doorSensor/configAction` | a Smart Lock with a door sensor |
 | Door ajar timeout (0 to 255) | number | the same | a Smart Lock with a door sensor |
 | Door ajar logging, Door status mismatch logging | switch, disabled until enabled | the same; unknown on a lock that does not report them | a Smart Lock with a door sensor |
@@ -253,7 +261,8 @@ back.
 | Built-in Wi-Fi scan | button, disabled until enabled | writes `builtin/action`; the networks come on `builtin/wifiScanJson` | the same |
 
 The three from the activity log stay unknown until the log holds such an entry that was not
-published before.
+published before. The statistics sensors stay unknown on a lock that refuses the requests
+for them.
 
 Over the ESPHome API the same values are entities from topics, see above:
 
@@ -270,12 +279,43 @@ text_sensor:
       - topic: /keypad/lastErrorJson
         key: time
         name: Keypad last error
+      - topic: /statistics/generalJson
+        key: lastReboot
+        name: Last reboot
+sensor:
+  - platform: nuki_hub
+    nuki_hub_id: front_door
+    keypad_fingerprints:
+      name: Keypad fingerprints
+    topics:
+      - topic: /statistics/generalJson
+        key: lockActionCount
+        name: Lock actions
+        state_class: total_increasing
+      - topic: /statistics/generalJson
+        key: unlatchCount
+        name: Unlatch actions
+        state_class: total_increasing
+      - topic: /statistics/generalJson
+        key: unexpectedReboots
+        name: Unexpected reboots
+binary_sensor:
+  - platform: nuki_hub
+    nuki_hub_id: front_door
+    topics:
+      - topic: /keypad/configJson
+        key: updatePending
+        name: Keypad settings update pending
 ```
+
+`topics:` reads a key of a JSON object. The two sensors of the latest day read a list
+(`statistics/dailyJson`) and exist with MQTT discovery only.
 
 ### After a start
 
 The entities are announced a few at a time, with a look at the free memory in between: a
-device with its settings is about forty messages, complete after about three seconds.
+device with its settings is about forty messages for an Opener and about seventy for a Smart
+Lock, complete after a few seconds.
 
 ### Availability
 

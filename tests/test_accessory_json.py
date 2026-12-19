@@ -400,10 +400,32 @@ def discovery_entities():
     source = (COMPONENT / "nuki_hub.cpp").read_text()
     table = re.search(r"EXTRA_ENTITIES\[\] = \{(.*?)\n\};", source, re.S).group(1)
     rows = re.findall(
-        r'\{"(\w+)", "(\w+)", "[^"]+", "(/[\w/]+)",\s+(?:nullptr|"(?:[^"\\]|\\.)*"),\s+([\w |]+), (?:true|false),', table
+        r'\{"(\w+)", "(\w+)", "[^"]+", "(/[\w/]+)",\s+(?:nullptr|"(?:[^"\\]|\\.)*"),\s+([\w |]+),\s+(?:true|false),', table
     )
     assert len(rows) == table.count("\n    {\""), "a row of EXTRA_ENTITIES was not understood"
     return {name: (component, topic, needs) for component, name, topic, needs in rows}
+
+
+class Statistics(unittest.TestCase):
+    def test_sensors(self):
+        entities = discovery_entities()
+        for name in ("lock_action_count", "unlatch_count", "unexpected_reboots", "last_reboot"):
+            self.assertEqual(entities[name], ("sensor", "/statistics/generalJson", "NEEDS_LOCK"))
+        for name in ("daily_lock_actions", "daily_average_temperature"):
+            self.assertEqual(entities[name], ("sensor", "/statistics/dailyJson", "NEEDS_LOCK"))
+        self.assertEqual(entities["keypad_fingerprints"], ("sensor", "/keypad/fingerprintsJson", "NEEDS_KEYPAD"))
+
+    def test_sensors_read_fields_that_are_published(self):
+        hub = (COMPONENT / "nuki_hub.cpp").read_text()
+        table = re.search(r"EXTRA_ENTITIES\[\] = \{(.*?)\n\};", hub, re.S).group(1)
+        forms = "".join(path.read_text() for path in sorted(COMPONENT.glob("nuki_hub*.cpp")))
+        fields = re.findall(r"value_json(?:\[0\])?\.(\w+)|last\)\.(\w+)", table)
+        self.assertGreater(len(fields), 10)
+        for direct, of_last in fields:
+            self.assertIn(f'json["{direct or of_last}"] = ', forms)
+        # The day the two daily sensors show is found by its date, not by its place in the list
+        self.assertEqual(table.count("(value_json | sort(attribute='date') | last)."), 2)
+        self.assertIn('json["date"] = date;', forms)
 
 
 class BuiltinNetwork(unittest.TestCase):

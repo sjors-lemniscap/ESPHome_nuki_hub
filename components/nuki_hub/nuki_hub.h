@@ -173,6 +173,7 @@ class NukiHubComponent : public Component, public SmartlockEventHandler {
   void set_rssi_sensor(sensor::Sensor *s) { this->rssi_sensor_ = s; }
   void add_topic_sensor(const std::string &topic, sensor::Sensor *s) { this->topic_sensors_.emplace_back(topic, s); }
   void set_keypad_entries_sensor(sensor::Sensor *s) { this->keypad_entries_sensor_ = s; }
+  void set_keypad_fingerprints_sensor(sensor::Sensor *s) { this->keypad_fingerprints_sensor_ = s; }
   void add_json_sensor(const std::string &topic, const std::string &key, sensor::Sensor *s);
 #endif
 #ifdef USE_TEXT_SENSOR
@@ -557,6 +558,7 @@ class NukiHubComponent : public Component, public SmartlockEventHandler {
 #ifdef USE_SENSOR
   sensor::Sensor *rssi_sensor_{nullptr};
   sensor::Sensor *keypad_entries_sensor_{nullptr};
+  sensor::Sensor *keypad_fingerprints_sensor_{nullptr};
   std::vector<std::pair<std::string, sensor::Sensor *>> topic_sensors_;
 #endif
 #ifdef USE_TEXT_SENSOR

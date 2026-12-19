@@ -311,10 +311,15 @@ binary_sensor:
 sensor:
   - platform: nuki_hub
     nuki_hub_id: smartlock
+    keypad_fingerprints:
+      name: Lock keypad fingerprints
     topics:
       - name: Lock battery level
         topic: /battery/basicJson
         key: level
+      - name: Lock actions
+        topic: /statistics/generalJson
+        key: lockActionCount
 
 text_sensor:
   - platform: nuki_hub
