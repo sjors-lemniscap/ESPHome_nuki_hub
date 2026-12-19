@@ -29,6 +29,9 @@ All below `<prefix>/opener` or `<prefix>/lock`. Topics in the "write" rows are s
 | `keypad/configJson` | read | the settings of a Keypad 2: `updatePending`, `ledBrightness` (0-5), `batteryType`, `buttonMode` (0-1), `lockAction` (0-4), and on newer firmware `nfcMode`, `nfcPollingInterval` and `theftDetection`. Refreshed together with the device configuration |
 | `keypad/configAction` | write | a JSON object with any of `ledBrightness`, `batteryType`, `buttonMode` and `lockAction` changes those settings: `{"ledBrightness":3}`. Needs `keypad_control` |
 | `keypad/configCommandResult` | read | `success`, `failed`, `invalidJson`, `invalidValue`, `noKeypadConfig` (the settings could not be read first), `accessDenied` (`keypad_control` is off), or one of the words of `commandResult` |
+| `keypad/fingerprintsJson` | read | the fingerprints stored on a Keypad 2 as a JSON list: `fingerprintId` (64 hex digits), `keypadCodeId` and `name`. Refreshed together with the keypad codes, but not after every keypad command |
+| `keypad/fingerprintAction` | write | `{"action":"update","fingerprintId":"...","name":"..."}` renames a fingerprint (at most 20 characters), `{"action":"delete","fingerprintId":"..."}` removes it. Needs `keypad_control`. A new fingerprint can only be enrolled at the keypad with the Nuki app |
+| `keypad/fingerprintCommandResult` | read | `success`, `failed`, `invalidJson`, `noValidFingerprintIdSet`, `noValidNameSet`, `invalidAction`, `accessDenied` (`keypad_control` is off), or one of the words of `commandResult` |
 | `authorization/json` | read | |
 | `authorization/action` | write | `update` and `delete` with `authId`. `add` (`name`, optional `type` app/bridge/fob/keypad, `sharedKey` as 64 hex characters, `remoteAllowed`) only with `authorization_add: true`, otherwise `addNotSupported`. A key made by the ESP32 is told once on `authorization/added`, not retained |
 | `authorization/commandResult` | read | |
@@ -75,6 +78,7 @@ result, so several clients can tell their own commands apart.
 | --- | --- |
 | `keypad/result` | `keypad/actionJson` |
 | `keypad/configResult` | `keypad/configAction` |
+| `keypad/fingerprintResult` | `keypad/fingerprintAction` |
 | `timecontrol/result` | `timecontrol/action` |
 | `authorization/result` | `authorization/action` |
 | `actionResult` | `action` |
@@ -163,7 +167,8 @@ run out when the command is executed, otherwise the answer is `notExpired`. Need
 result on `keypad/expiredResult`.
 
 **`query/authorizations`, `query/timecontrol`, `query/fingerprints`**: `1` reads the list
-again. Fingerprints (Keypad 2) are published on `fingerprint/json` on request only.
+again. Fingerprints (Keypad 2) are published on `keypad/fingerprintsJson` and, as before
+Nuki Hub had a topic for them, on `fingerprint/json`.
 
 **Options of a lock action**: `{"action":"unlock","force":true,"autoUnlock":true,"nameSuffix":"Doorbell"}`
 on `action`. `force` skips the device's own checks, `autoUnlock` marks the action as an

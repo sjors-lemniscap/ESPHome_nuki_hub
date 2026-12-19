@@ -257,6 +257,21 @@ class NukiBle : public esphome::esp32_ble_client::BLEClientBase {
     void get_fingerprint_entries(std::vector<FingerprintEntry>* requestedFingerprintEntries);
 
     /**
+     * @brief Gives a stored fingerprint another name
+     *
+     * @param fingerprintId the 32 byte id from a FingerprintEntry
+     * @param name 20 bytes, zero padded
+     */
+    CmdResult update_fingerprint_entry(const uint8_t fingerprintId[32], const uint8_t name[20]);
+
+    /**
+     * @brief Removes a stored fingerprint
+     *
+     * @param fingerprintId the 32 byte id from a FingerprintEntry
+     */
+    CmdResult delete_fingerprint_entry(const uint8_t fingerprintId[32]);
+
+    /**
      * @brief Asks the lock or opener what it last heard from one of its accessories (a
      * Keypad 2): firmware and hardware version, battery voltage, temperature. One step per
      * call, like the other requests. A device without that accessory completes the command

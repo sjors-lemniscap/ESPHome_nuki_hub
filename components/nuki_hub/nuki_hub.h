@@ -397,6 +397,7 @@ class NukiHubComponent : public Component, public SmartlockEventHandler {
   /// The settings of a Keypad 2, on keypad/configJson
   Operation make_keypad_config_operation_();
   void handle_keypad_config_action_(const std::string &payload);
+  void handle_fingerprint_action_(const std::string &payload);
   /// The plain word on `plain_topic` (as Nuki Hub does) and the JSON result on `json_topic`
   void answer_keypad2_(const char *plain_topic, const char *json_topic, const std::string &request_id,
                        const std::string &action, const char *result, bool refused_by_device, uint32_t received_at);
@@ -695,6 +696,10 @@ namespace json_form {
 void accessory_info(const AccessoryInfo &info, JsonObject json);
 /// The settings of a Keypad 2. The NFC and theft fields are only there when the device sent them.
 void keypad2_config(const Keypad2Config &config, JsonObject json);
+/// A fingerprint stored on a Keypad 2. Its id is 32 bytes, written as 64 lowercase hex digits.
+void fingerprint_entry(const FingerprintEntry &entry, JsonObject json);
+/// Reads 64 hex digits into 32 bytes. False when the text is anything else.
+bool fingerprint_id_from_hex(const char *hex, uint8_t out[32]);
 }  // namespace json_form
 
 namespace util {

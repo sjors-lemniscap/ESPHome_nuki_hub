@@ -49,6 +49,37 @@ void keypad2_config(const Keypad2Config &config, JsonObject json) {
   }
 }
 
+void fingerprint_entry(const FingerprintEntry &entry, JsonObject json) {
+  char id[sizeof(entry.fingerprintId) * 2 + 1];
+  for (size_t i = 0; i < sizeof(entry.fingerprintId); i++) {
+    snprintf(&id[i * 2], 3, "%02x", entry.fingerprintId[i]);
+  }
+  json["fingerprintId"] = id;
+  json["keypadCodeId"] = entry.keypadCodeId;
+  json["name"] = util::fixed_string(entry.name, sizeof(entry.name));
+}
+
+bool fingerprint_id_from_hex(const char *hex, uint8_t out[32]) {
+  if (hex == nullptr || strlen(hex) != 64) {
+    return false;
+  }
+  for (size_t i = 0; i < 64; i++) {
+    const char c = hex[i];
+    uint8_t nibble;
+    if (c >= '0' && c <= '9') {
+      nibble = c - '0';
+    } else if (c >= 'a' && c <= 'f') {
+      nibble = c - 'a' + 10;
+    } else if (c >= 'A' && c <= 'F') {
+      nibble = c - 'A' + 10;
+    } else {
+      return false;
+    }
+    out[i / 2] = (i % 2 == 0) ? (uint8_t) (nibble << 4) : (uint8_t) (out[i / 2] | nibble);
+  }
+  return true;
+}
+
 }  // namespace json_form
 
 // --------------------------------------------------------------------------------------------
@@ -195,6 +226,82 @@ void NukiHubComponent::handle_keypad_config_action_(const std::string &payload) 
                           write->verdict == nullptr && result == CmdResult::Failed, received_at);
     if (result == CmdResult::Success) {
       this->want_keypad_config_ = true;
+    }
+  };
+  this->enqueue(std::move(op));
+}
+
+// --------------------------------------------------------------------------------------------
+// Keypad 2: renaming and removing a fingerprint (the list is read in nuki_hub.cpp)
+// --------------------------------------------------------------------------------------------
+
+// {"action":"update","fingerprintId":"<64 hex digits>","name":"..."} or
+// {"action":"delete","fingerprintId":"..."}. A new fingerprint can only be enrolled at the keypad.
+void NukiHubComponent::handle_fingerprint_action_(const std::string &payload) {
+  const std::string request_id = util::request_id(payload);
+  const uint32_t received_at = millis();
+  std::string action;
+  auto answer = [this, &request_id, &action, received_at](const char *text) {
+    this->answer_keypad2_("/keypad/fingerprintCommandResult", "/keypad/fingerprintResult", request_id, action, text,
+                          false, received_at);
+  };
+
+  if (!this->keypad_control_) {
+    answer("accessDenied");
+    return;
+  }
+  JsonDocument json(json_memory());
+  if (deserializeJson(json, payload) || !json.is<JsonObjectConst>()) {
+    answer("invalidJson");
+    return;
+  }
+  action = json["action"] | "";
+  struct Change {
+    uint8_t id[32] = {0};
+    uint8_t name[20] = {0};
+  };
+  auto change = std::make_shared<Change>();
+  if (!json_form::fingerprint_id_from_hex(json["fingerprintId"] | "", change->id)) {
+    answer("noValidFingerprintIdSet");
+    return;
+  }
+  const bool remove = action == "delete";
+  if (action == "update") {
+    const char *name = json["name"] | "";
+    if (name[0] == 0 || strlen(name) > sizeof(change->name)) {
+      answer("noValidNameSet");
+      return;
+    }
+    memcpy(change->name, name, strlen(name));
+  } else if (!remove) {
+    answer("invalidAction");
+    return;
+  }
+  if (!this->is_paired()) {
+    answer("notPaired");
+    return;
+  }
+  if (!this->pin_valid_) {
+    answer(this->security_pin_ == 0 ? "noPinSet" : (this->pin_checked_ ? "noValidPinSet" : "configNotReady"));
+    return;
+  }
+  if (!this->has_keypad()) {
+    answer(this->config_valid() ? "keypadNotAvailable" : "configNotReady");
+    return;
+  }
+
+  Operation op;
+  op.name = remove ? "delete fingerprint" : "rename fingerprint";
+  op.step = [this, change, remove] {
+    return remove ? this->ble()->delete_fingerprint_entry(change->id)
+                  : this->ble()->update_fingerprint_entry(change->id, change->name);
+  };
+  op.done = [this, request_id, action, received_at](CmdResult result) {
+    ESP_LOGI(TAG, "%s fingerprint %s: %s", this->kind(), action.c_str(), result_to_string(result));
+    this->answer_keypad2_("/keypad/fingerprintCommandResult", "/keypad/fingerprintResult", request_id, action,
+                          result_to_string(result), result == CmdResult::Failed, received_at);
+    if (result == CmdResult::Success) {
+      this->want_fingerprints_ = true;
     }
   };
   this->enqueue(std::move(op));

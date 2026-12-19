@@ -20,6 +20,7 @@ STRUCTS = {
     "AccessoryInfo": "nuki_accessories.h",
     "Keypad2Config": "nuki_accessories.h",
     "NewKeypad2Config": "nuki_accessories.h",
+    "FingerprintEntry": "nuki_accessories.h",
 }
 
 TESTS = r'''
@@ -76,6 +77,36 @@ int main() {
            R"({"updatePending":1,"ledBrightness":3,"batteryType":2,"buttonMode":1,"lockAction":4,)"
            R"("nfcMode":1,"nfcPollingInterval":20,"theftDetection":0})");
   }
+  {
+    // id[32], keypadCodeId u16, name[20]
+    static_assert(sizeof(FingerprintEntry) == 54);
+    static_assert(offsetof(FingerprintEntry, keypadCodeId) == 32 && offsetof(FingerprintEntry, name) == 34);
+    uint8_t data[54] = {0};
+    for (int i = 0; i < 32; i++) {
+      data[i] = 0xA0 + i;
+    }
+    data[32] = 0x39;
+    data[33] = 0x30;
+    memset(&data[34], 'n', 20);  // a name that fills the field has no terminator
+    const std::string hex = "a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf";
+    assert(form(json_form::fingerprint_entry, received<FingerprintEntry>(data, sizeof(data))) ==
+           R"({"fingerprintId":")" + hex + R"(","keypadCodeId":12345,"name":"nnnnnnnnnnnnnnnnnnnn"})");
+
+    uint8_t id[32];
+    assert(json_form::fingerprint_id_from_hex(hex.c_str(), id) && memcmp(id, data, 32) == 0);
+    std::string upper = hex;
+    std::transform(upper.begin(), upper.end(), upper.begin(), [](unsigned char c) { return toupper(c); });
+    assert(json_form::fingerprint_id_from_hex(upper.c_str(), id) && memcmp(id, data, 32) == 0);
+    assert(!json_form::fingerprint_id_from_hex(nullptr, id));
+    assert(!json_form::fingerprint_id_from_hex("", id));
+    assert(!json_form::fingerprint_id_from_hex(hex.substr(0, 62).c_str(), id));
+    assert(!json_form::fingerprint_id_from_hex((hex + "00").c_str(), id));
+    assert(!json_form::fingerprint_id_from_hex((hex.substr(0, 62) + "g0").c_str(), id));
+    // strtoul would take these
+    assert(!json_form::fingerprint_id_from_hex((hex.substr(0, 62) + " 1").c_str(), id));
+    assert(!json_form::fingerprint_id_from_hex((hex.substr(0, 62) + "-1").c_str(), id));
+    assert(!json_form::fingerprint_id_from_hex((hex.substr(0, 62) + "0x").c_str(), id));
+  }
   puts("ok");
   return 0;
 }
@@ -101,7 +132,7 @@ class AccessoryJsonTests(unittest.TestCase):
         include = find_arduinojson()
         if compiler is None or include is None:
             self.skipTest("needs a C++ compiler and the ArduinoJson headers")
-        source = "#include <cstddef>\n" + PRELUDE
+        source = "#include <cctype>\n#include <cstddef>\n" + PRELUDE
         source += "".join(struct_source(name) for name in STRUCTS)
         source += region("nuki_hub.cpp", "namespace util {", "}  // namespace util")
         source += region("nuki_hub_accessories.cpp", "namespace json_form {", "}  // namespace json_form")

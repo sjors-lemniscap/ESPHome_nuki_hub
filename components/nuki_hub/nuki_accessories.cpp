@@ -331,6 +331,29 @@ CmdResult NukiBle::retrieve_fingerprint_entries() {
   return result;
 }
 
+CmdResult NukiBle::update_fingerprint_entry(const uint8_t fingerprintId[32], const uint8_t name[20]) {
+  NukiAction action;
+
+  action.cmdType = CommandType::CommandWithChallengeAndPin;
+  action.command = Command::UpdateFingerprintEntry;
+  memcpy(action.payload, fingerprintId, 32);
+  memcpy(&action.payload[32], name, 20);
+  action.payloadLen = 52;
+
+  return this->execute_action(action);
+}
+
+CmdResult NukiBle::delete_fingerprint_entry(const uint8_t fingerprintId[32]) {
+  NukiAction action;
+
+  action.cmdType = CommandType::CommandWithChallengeAndPin;
+  action.command = Command::RemoveFingerprintEntry;
+  memcpy(action.payload, fingerprintId, 32);
+  action.payloadLen = 32;
+
+  return this->execute_action(action);
+}
+
 CmdResult NukiBle::request_accessory_info(const uint8_t accessoryType, AccessoryInfo* retrievedAccessoryInfo) {
   NukiAction action;
 

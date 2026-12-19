@@ -171,6 +171,7 @@ void NukiHubComponent::setup() {
     this->want_battery_ = true;
     this->want_pin_check_ = this->security_pin_ != 0;
     this->want_keypad_ = true;
+    this->want_fingerprints_ = true;
     this->want_auth_ = true;
     this->want_time_control_ = true;
     this->want_log_ = this->publish_auth_log_;
@@ -197,7 +198,11 @@ void NukiHubComponent::setup() {
     this->set_interval("battery", this->interval_battery_ * 1000, [this] { this->want_battery_ = true; });
   }
   if (this->interval_keypad_ > 0) {
-    this->set_interval("keypad", this->interval_keypad_ * 1000, [this] { this->want_keypad_ = true; });
+    // The fingerprints of a Keypad 2 are read together with the keypad codes
+    this->set_interval("keypad", this->interval_keypad_ * 1000, [this] {
+      this->want_keypad_ = true;
+      this->want_fingerprints_ = true;
+    });
   }
   if (this->interval_auth_ > 0) {
     this->set_interval("auth", this->interval_auth_ * 1000, [this] { this->want_auth_ = true; });
@@ -639,19 +644,22 @@ void NukiHubComponent::register_handlers_() {
     }
   });
 
-  auto query = [this](const char *suffix, bool *flag) {
-    this->subscribe_(suffix, [this, suffix, flag](const std::string &payload) {
+  auto query = [this](const char *suffix, bool *flag, bool *with = nullptr) {
+    this->subscribe_(suffix, [this, suffix, flag, with](const std::string &payload) {
       if (payload != "1") {
         return;
       }
       *flag = true;
+      if (with != nullptr) {
+        *with = true;
+      }
       this->publish_(suffix, "0");
     });
   };
   query("/query/lockstate", &this->want_state_);
   query("/query/config", &this->want_config_);
   query("/query/battery", &this->want_battery_);
-  query("/query/keypad", &this->want_keypad_);
+  query("/query/keypad", &this->want_keypad_, &this->want_fingerprints_);
   query("/query/authorizations", &this->want_auth_);
   query("/query/timecontrol", &this->want_time_control_);
   query("/query/fingerprints", &this->want_fingerprints_);
@@ -709,6 +717,12 @@ void NukiHubComponent::register_handlers_() {
       return;
     }
     this->handle_keypad_config_action_(payload);
+  });
+  this->subscribe_("/keypad/fingerprintAction", [this](const std::string &payload) {
+    if (is_placeholder(payload)) {
+      return;
+    }
+    this->handle_fingerprint_action_(payload);
   });
   this->subscribe_("/keypad/batchJson", [this](const std::string &payload) {
     if (is_placeholder(payload)) {
@@ -874,6 +888,7 @@ void NukiHubComponent::on_mqtt_connected_() {
   if (this->is_paired()) {
     this->want_state_ = this->want_config_ = this->want_battery_ = true;
     this->want_keypad_ = this->want_auth_ = this->want_time_control_ = true;
+    this->want_fingerprints_ = true;
     this->want_log_ = this->publish_auth_log_;
   }
 
@@ -881,6 +896,7 @@ void NukiHubComponent::on_mqtt_connected_() {
   this->publish_("/keypad/actionJson", "--");
   this->publish_("/keypad/commandResultJson", "--");
   this->publish_("/keypad/configAction", "--");
+  this->publish_("/keypad/fingerprintAction", "--");
   this->publish_("/timecontrol/action", "--");
   this->publish_("/authorization/action", "--");
   this->publish_("/configuration/action", "--");
@@ -1178,9 +1194,9 @@ bool NukiHubComponent::start_next_operation_() {
       return false;
     }
     this->op_ = this->make_keypad_info_operation_();
-  } else if (this->want_fingerprints_) {
+  } else if (this->want_fingerprints_ && this->config_valid()) {
     this->want_fingerprints_ = false;
-    if (!this->pin_valid_) {
+    if (!this->has_keypad() || !this->pin_valid_) {
       return false;
     }
     this->op_ = this->make_fingerprint_operation_();
@@ -1419,6 +1435,7 @@ void NukiHubComponent::loop() {
         }
         this->want_state_ = this->want_config_ = this->want_battery_ = true;
         this->want_keypad_ = this->want_auth_ = this->want_time_control_ = true;
+        this->want_fingerprints_ = true;
         this->want_pin_check_ = this->security_pin_ != 0;
         this->want_log_ = this->publish_auth_log_;
         this->paired_callback_.call();
@@ -1732,15 +1749,11 @@ Operation NukiHubComponent::make_fingerprint_operation_() {
     JsonDocument doc(json_memory());
     JsonArray list = doc.to<JsonArray>();
     for (const auto &entry : entries) {
-      JsonObject json = list.add<JsonObject>();
-      char id[sizeof(entry.fingerprintId) * 2 + 1];
-      for (size_t i = 0; i < sizeof(entry.fingerprintId); i++) {
-        snprintf(&id[i * 2], 3, "%02x", entry.fingerprintId[i]);
-      }
-      json["fingerprintId"] = id;
-      json["keypadCodeId"] = entry.keypadCodeId;
-      json["name"] = util::fixed_string(entry.name, sizeof(entry.name));
+      json_form::fingerprint_entry(entry, list.add<JsonObject>());
     }
+    ESP_LOGI(TAG, "%s fingerprints: %u", this->kind(), (unsigned) entries.size());
+    // Nuki Hub's topic, and the one this component had before Nuki Hub had any
+    this->publish_json_("/keypad/fingerprintsJson", doc);
     this->publish_json_("/fingerprint/json", doc);
   };
   return op;
