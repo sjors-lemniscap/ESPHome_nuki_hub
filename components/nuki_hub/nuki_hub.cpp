@@ -704,6 +704,12 @@ void NukiHubComponent::register_handlers_() {
     }
     this->queue_log_range(from, to, request_id);
   });
+  this->subscribe_("/keypad/configAction", [this](const std::string &payload) {
+    if (is_placeholder(payload)) {
+      return;
+    }
+    this->handle_keypad_config_action_(payload);
+  });
   this->subscribe_("/keypad/batchJson", [this](const std::string &payload) {
     if (is_placeholder(payload)) {
       return;
@@ -874,6 +880,7 @@ void NukiHubComponent::on_mqtt_connected_() {
   this->publish_("/action", "--");
   this->publish_("/keypad/actionJson", "--");
   this->publish_("/keypad/commandResultJson", "--");
+  this->publish_("/keypad/configAction", "--");
   this->publish_("/timecontrol/action", "--");
   this->publish_("/authorization/action", "--");
   this->publish_("/configuration/action", "--");
@@ -1121,6 +1128,8 @@ bool NukiHubComponent::start_next_operation_() {
     this->op_ = this->make_state_operation();
   } else if (this->want_config_) {
     this->want_config_ = false;
+    // The settings of a Keypad 2 are read together with the configuration of the device
+    this->want_keypad_config_ = true;
     this->op_ = this->make_config_operation();
   } else if (this->want_time_) {
     this->want_time_ = false;
@@ -1157,6 +1166,12 @@ bool NukiHubComponent::start_next_operation_() {
       return false;
     }
     this->op_ = this->make_time_control_operation();
+  } else if (this->want_keypad_config_ && this->config_valid()) {
+    this->want_keypad_config_ = false;
+    if (!this->has_keypad()) {
+      return false;
+    }
+    this->op_ = this->make_keypad_config_operation_();
   } else if (this->want_keypad_info_ && this->config_valid()) {
     this->want_keypad_info_ = false;
     if (!this->has_keypad() || !this->pin_valid_) {

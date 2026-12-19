@@ -18,6 +18,8 @@ COMPONENT = ROOT / "components/nuki_hub"
 # name -> header it is defined in
 STRUCTS = {
     "AccessoryInfo": "nuki_accessories.h",
+    "Keypad2Config": "nuki_accessories.h",
+    "NewKeypad2Config": "nuki_accessories.h",
 }
 
 TESTS = r'''
@@ -57,6 +59,22 @@ int main() {
     // Older firmware ends after the hardware revision
     const AccessoryInfo early = received<AccessoryInfo>(data, 17);
     assert(early.mostRecentBatteryVoltage == 0 && early.mostRecentEventType == 0);
+  }
+  {
+    static_assert(sizeof(Keypad2Config) == 8);
+    // What SetKeypad2Config takes: exactly these four bytes, in this order
+    static_assert(sizeof(NewKeypad2Config) == 4);
+    static_assert(offsetof(NewKeypad2Config, ledBrightness) == 0 && offsetof(NewKeypad2Config, batteryType) == 1);
+    static_assert(offsetof(NewKeypad2Config, buttonMode) == 2 && offsetof(NewKeypad2Config, lockAction) == 3);
+    const uint8_t data[] = {1, 3, 2, 1, 4, 1, 20, 0};
+    assert(form(json_form::keypad2_config, received<Keypad2Config>(data, 5)) ==
+           R"({"updatePending":1,"ledBrightness":3,"batteryType":2,"buttonMode":1,"lockAction":4})");
+    assert(form(json_form::keypad2_config, received<Keypad2Config>(data, 7)) ==
+           R"({"updatePending":1,"ledBrightness":3,"batteryType":2,"buttonMode":1,"lockAction":4,)"
+           R"("nfcMode":1,"nfcPollingInterval":20})");
+    assert(form(json_form::keypad2_config, received<Keypad2Config>(data, 8)) ==
+           R"({"updatePending":1,"ledBrightness":3,"batteryType":2,"buttonMode":1,"lockAction":4,)"
+           R"("nfcMode":1,"nfcPollingInterval":20,"theftDetection":0})");
   }
   puts("ok");
   return 0;

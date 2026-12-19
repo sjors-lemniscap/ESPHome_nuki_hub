@@ -4,7 +4,9 @@
 #include "esphome/core/log.h"
 
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
+#include <memory>
 
 namespace esphome::nuki_hub {
 
@@ -32,6 +34,21 @@ void accessory_info(const AccessoryInfo &info, JsonObject json) {
   json["lastUpdate"] = dt;
 }
 
+void keypad2_config(const Keypad2Config &config, JsonObject json) {
+  json["updatePending"] = config.updatePending;
+  json["ledBrightness"] = config.ledBrightness;
+  json["batteryType"] = config.batteryType;
+  json["buttonMode"] = config.buttonMode;
+  json["lockAction"] = config.lockAction;
+  if (config.nfcMode != 255) {
+    json["nfcMode"] = config.nfcMode;
+    json["nfcPollingInterval"] = config.nfcPollingInterval;
+  }
+  if (config.theftDetection != 255) {
+    json["theftDetection"] = config.theftDetection;
+  }
+}
+
 }  // namespace json_form
 
 // --------------------------------------------------------------------------------------------
@@ -56,6 +73,131 @@ Operation NukiHubComponent::make_keypad_info_operation_() {
     this->publish_json_("/keypad/infoJson", json);
   };
   return op;
+}
+
+void NukiHubComponent::answer_keypad2_(const char *plain_topic, const char *json_topic, const std::string &request_id,
+                                       const std::string &action, const char *result, bool refused_by_device,
+                                       uint32_t received_at) {
+  this->publish_(plain_topic, this->interrupted_ && strcmp(result, "error") == 0 ? "interrupted" : result);
+  this->publish_result_(json_topic, request_id, action, result, refused_by_device, received_at);
+}
+
+// --------------------------------------------------------------------------------------------
+// Keypad 2: its settings
+// --------------------------------------------------------------------------------------------
+
+Operation NukiHubComponent::make_keypad_config_operation_() {
+  Operation op;
+  op.name = "query keypad settings";
+  // One attempt: a device with a Keypad 1 has no such settings
+  op.retry = false;
+  op.step = [this] { return this->ble()->request_keypad2_config(&this->keypad_config_); };
+  op.done = [this](CmdResult result) {
+    if (result != CmdResult::Success) {
+      ESP_LOGD(TAG, "%s keypad settings: %s", this->kind(), result_to_string(result));
+      return;
+    }
+    JsonDocument json(json_memory());
+    json_form::keypad2_config(this->keypad_config_, json.to<JsonObject>());
+    this->publish_json_("/keypad/configJson", json);
+  };
+  return op;
+}
+
+// {"ledBrightness": 3}: any of ledBrightness, batteryType, buttonMode and lockAction. The
+// device takes all four at once, so the ones not named are written as they were just read.
+void NukiHubComponent::handle_keypad_config_action_(const std::string &payload) {
+  const std::string request_id = util::request_id(payload);
+  const uint32_t received_at = millis();
+  auto answer = [this, &request_id, received_at](const char *text) {
+    this->answer_keypad2_("/keypad/configCommandResult", "/keypad/configResult", request_id, "", text, false,
+                          received_at);
+  };
+
+  if (!this->keypad_control_) {
+    answer("accessDenied");
+    return;
+  }
+  JsonDocument json(json_memory());
+  if (deserializeJson(json, payload) || !json.is<JsonObjectConst>()) {
+    answer("invalidJson");
+    return;
+  }
+  struct Write {
+    // -1: not named in the command
+    int16_t values[4] = {-1, -1, -1, -1};
+    uint8_t stage = 0;
+    Keypad2Config current{};
+    NewKeypad2Config wanted{};
+    const char *verdict = nullptr;
+  };
+  auto write = std::make_shared<Write>();
+  static const char *const KEYS[4] = {"ledBrightness", "batteryType", "buttonMode", "lockAction"};
+  static const uint8_t HIGHEST[4] = {5, 255, 1, 4};
+  for (size_t i = 0; i < 4; i++) {
+    JsonVariantConst value = json[KEYS[i]];
+    if (value.isNull()) {
+      continue;
+    }
+    const std::string text = util::as_text(value);
+    if (!util::is_number(text) || text.size() > 3 || strtoul(text.c_str(), nullptr, 10) > HIGHEST[i]) {
+      answer("invalidValue");
+      return;
+    }
+    write->values[i] = strtoul(text.c_str(), nullptr, 10);
+  }
+  if (!this->is_paired()) {
+    answer("notPaired");
+    return;
+  }
+  if (!this->pin_valid_) {
+    answer(this->security_pin_ == 0 ? "noPinSet" : (this->pin_checked_ ? "noValidPinSet" : "configNotReady"));
+    return;
+  }
+  if (!this->has_keypad()) {
+    answer(this->config_valid() ? "noKeypadConfig" : "configNotReady");
+    return;
+  }
+
+  Operation op;
+  op.name = "change keypad settings";
+  op.step = [this, write] {
+    if (write->stage == 0) {
+      CmdResult result = this->ble()->request_keypad2_config(&write->current);
+      if (result == CmdResult::Failed) {
+        write->verdict = "noKeypadConfig";
+      }
+      if (result != CmdResult::Success) {
+        return result;
+      }
+      uint8_t *const wanted[4] = {&write->wanted.ledBrightness, &write->wanted.batteryType, &write->wanted.buttonMode,
+                                  &write->wanted.lockAction};
+      const uint8_t current[4] = {write->current.ledBrightness, write->current.batteryType, write->current.buttonMode,
+                                  write->current.lockAction};
+      for (size_t i = 0; i < 4; i++) {
+        *wanted[i] = write->values[i] >= 0 ? (uint8_t) write->values[i] : current[i];
+        if (*wanted[i] > HIGHEST[i]) {
+          // A value the device itself reported and would not take back
+          write->verdict = "invalidValue";
+          return CmdResult::Failed;
+        }
+      }
+      write->stage = 1;
+      return CmdResult::Working;
+    }
+    return this->ble()->set_keypad2_config(write->wanted);
+  };
+  op.done = [this, write, request_id, received_at](CmdResult result) {
+    ESP_LOGI(TAG, "%s keypad settings change: %s", this->kind(),
+             write->verdict != nullptr ? write->verdict : result_to_string(result));
+    this->answer_keypad2_("/keypad/configCommandResult", "/keypad/configResult", request_id, "",
+                          write->verdict != nullptr ? write->verdict : result_to_string(result),
+                          write->verdict == nullptr && result == CmdResult::Failed, received_at);
+    if (result == CmdResult::Success) {
+      this->want_keypad_config_ = true;
+    }
+  };
+  this->enqueue(std::move(op));
 }
 
 }  // namespace esphome::nuki_hub

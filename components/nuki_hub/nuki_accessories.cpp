@@ -129,6 +129,9 @@ void log_keypad2_config(Keypad2Config keypad2Config, bool debug) {
     ESP_LOGD(TAG, "batteryType: %u", (unsigned int)keypad2Config.batteryType);
     ESP_LOGD(TAG, "buttonMode: %u", (unsigned int)keypad2Config.buttonMode);
     ESP_LOGD(TAG, "lockAction: %u", (unsigned int)keypad2Config.lockAction);
+    ESP_LOGD(TAG, "nfcMode: %u", (unsigned int)keypad2Config.nfcMode);
+    ESP_LOGD(TAG, "nfcPollingInterval: %u", (unsigned int)keypad2Config.nfcPollingInterval);
+    ESP_LOGD(TAG, "theftDetection: %u", (unsigned int)keypad2Config.theftDetection);
   }
 }
 
@@ -356,6 +359,45 @@ CmdResult NukiBle::request_accessory_info(const uint8_t accessoryType, Accessory
     }
   }
   return result;
+}
+
+CmdResult NukiBle::request_keypad2_config(Keypad2Config* retrievedKeypad2Config) {
+  NukiAction action;
+
+  // The official app reads this with a challenge only, without the PIN
+  action.cmdType = CommandType::CommandWithChallenge;
+  action.command = Command::GetKeypad2Config;
+
+  if (!this->keypad2_config_request_started_) {
+    this->keypad2_config_received_ = false;
+    this->keypad2_config_request_started_ = true;
+  }
+
+  CmdResult result = this->execute_action(action);
+  if (result != CmdResult::Working) {
+    this->keypad2_config_request_started_ = false;
+  }
+  if (result == CmdResult::Success) {
+    if (!this->keypad2_config_received_) {
+      return CmdResult::Failed;
+    }
+    memcpy(retrievedKeypad2Config, &this->keypad2_config_, sizeof(Keypad2Config));
+  }
+  return result;
+}
+
+CmdResult NukiBle::set_keypad2_config(NewKeypad2Config newKeypad2Config) {
+  if (newKeypad2Config.ledBrightness > 5 || newKeypad2Config.buttonMode > 1 || newKeypad2Config.lockAction > 4) {
+    return CmdResult::Failed;
+  }
+  NukiAction action;
+
+  action.cmdType = CommandType::CommandWithChallengeAndPin;
+  action.command = Command::SetKeypad2Config;
+  memcpy(action.payload, &newKeypad2Config, sizeof(NewKeypad2Config));
+  action.payloadLen = sizeof(NewKeypad2Config);
+
+  return this->execute_action(action);
 }
 
 CmdResult NukiLock::get_accessory_info(const uint8_t accessoryType) {

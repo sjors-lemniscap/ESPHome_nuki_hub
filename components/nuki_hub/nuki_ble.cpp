@@ -1767,6 +1767,23 @@ void NukiBle::handle_return_message(Command returnCode, unsigned char* data, uin
       }
       break;
     }
+    case Command::Keypad2Config : {
+      print_buffer((uint8_t*)data, dataLen, false, "keypad2_config", this->debug_nuki_hex_data_);
+      // Five settings are always there; the ones older firmware leaves out keep their "not sent" value
+      const size_t required = offsetof(Keypad2Config, lockAction) + sizeof(Keypad2Config::lockAction);
+      if (dataLen < required) {
+        ESP_LOGW(TAG, "Ignoring keypad 2 config of %u bytes, at least %u expected", (unsigned) dataLen,
+                 (unsigned) required);
+        break;
+      }
+      this->keypad2_config_ = Keypad2Config();
+      memcpy(&this->keypad2_config_, data, std::min<size_t>(dataLen, sizeof(this->keypad2_config_)));
+      this->keypad2_config_received_ = true;
+      if (this->debug_nuki_readable_data_) {
+        log_keypad2_config(this->keypad2_config_, true);
+      }
+      break;
+    }
     default:
       ESP_LOGE(TAG, "UNKNOWN RETURN COMMAND: %04x", (unsigned int)returnCode);
   }
@@ -1865,6 +1882,7 @@ void NukiBle::abort_command() {
   this->auth_entries_request_sent_ = false;
   this->fingerprint_request_started_ = false;
   this->accessory_info_request_started_ = false;
+  this->keypad2_config_request_started_ = false;
 }
 
 void NukiBle::set_event_handler(SmartlockEventHandler* handler) {

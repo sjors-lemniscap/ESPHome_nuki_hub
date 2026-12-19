@@ -394,6 +394,12 @@ class NukiHubComponent : public Component, public SmartlockEventHandler {
   Operation make_fingerprint_operation_();
   /// What the device last heard from a Keypad 2, on keypad/infoJson
   Operation make_keypad_info_operation_();
+  /// The settings of a Keypad 2, on keypad/configJson
+  Operation make_keypad_config_operation_();
+  void handle_keypad_config_action_(const std::string &payload);
+  /// The plain word on `plain_topic` (as Nuki Hub does) and the JSON result on `json_topic`
+  void answer_keypad2_(const char *plain_topic, const char *json_topic, const std::string &request_id,
+                       const std::string &action, const char *result, bool refused_by_device, uint32_t received_at);
 
   static const char *result_to_string(CmdResult result);
 
@@ -474,6 +480,8 @@ class NukiHubComponent : public Component, public SmartlockEventHandler {
   bool want_fingerprints_{false};
   bool want_keypad_info_{false};
   AccessoryInfo keypad_info_{};
+  bool want_keypad_config_{false};
+  Keypad2Config keypad_config_{};
   /// Whether the entities of the keypad were announced or taken back the last time
   bool discovery_keypad_{false};
   bool fingerprint_settling_{false};
@@ -685,6 +693,8 @@ void keypad_entry_to_json(const KeypadEntry &entry, JsonObject json, bool includ
 namespace json_form {
 /// What the lock or opener last heard from its Keypad 2. The voltage arrives in millivolts.
 void accessory_info(const AccessoryInfo &info, JsonObject json);
+/// The settings of a Keypad 2. The NFC and theft fields are only there when the device sent them.
+void keypad2_config(const Keypad2Config &config, JsonObject json);
 }  // namespace json_form
 
 namespace util {

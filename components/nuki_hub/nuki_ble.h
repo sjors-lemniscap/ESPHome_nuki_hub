@@ -268,6 +268,22 @@ class NukiBle : public esphome::esp32_ble_client::BLEClientBase {
     CmdResult request_accessory_info(uint8_t accessoryType, AccessoryInfo* retrievedAccessoryInfo);
 
     /**
+     * @brief Reads the settings of the Keypad 2 paired to the lock or opener (LED brightness,
+     * battery type, button mode, the action of its back key). One step per call.
+     *
+     * @param retrievedKeypad2Config filled when the result is Success
+     */
+    CmdResult request_keypad2_config(Keypad2Config* retrievedKeypad2Config);
+
+    /**
+     * @brief Writes the settings of the Keypad 2 paired to the lock or opener. The device
+     * hands them to the keypad the next time the keypad connects (updatePending in the config).
+     *
+     * @param newKeypad2Config values out of range are refused with CmdResult::Failed
+     */
+    CmdResult set_keypad2_config(NewKeypad2Config newKeypad2Config);
+
+    /**
     * @brief Delete a Keypad Entry
     *
     * @param id Id to be deleted
@@ -816,6 +832,9 @@ class NukiBle : public esphome::esp32_ble_client::BLEClientBase {
     AccessoryInfo accessory_info_;
     bool accessory_info_received_ = false;
     bool accessory_info_request_started_ = false;
+    Keypad2Config keypad2_config_;
+    bool keypad2_config_received_ = false;
+    bool keypad2_config_request_started_ = false;
     esphome::FixedVector<AuthorizationEntry> list_of_authorization_entries_;
     AuthorizationIdType authorization_id_type_ = AuthorizationIdType::Bridge;
 };

@@ -1045,14 +1045,6 @@ void NukiLock::handle_return_message(Command returnCode, unsigned char* data, ui
       print_buffer((uint8_t*)data, dataLen, false, "wifi_config_for_migration", this->debug_nuki_hex_data_);
       break;
     }
-    case Command::Keypad2Config : {
-      memcpy(&this->keypad2_config_, data, dataLen);
-      if (this->debug_nuki_readable_data_) {
-        log_keypad2_config(this->keypad2_config_, true);
-      }
-      print_buffer((uint8_t*)data, dataLen, false, "keypad2_config", this->debug_nuki_hex_data_);
-      break;
-    }
     case Command::GeneralStatistics : {
       memcpy(&this->general_statistics_, data, std::min<size_t>(dataLen, sizeof(this->general_statistics_)));
       if (this->debug_nuki_readable_data_) {
