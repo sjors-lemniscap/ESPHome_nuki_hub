@@ -22,6 +22,7 @@ STRUCTS = {
     "NewKeypad2Config": "nuki_accessories.h",
     "FingerprintEntry": "nuki_accessories.h",
     "GeneralStatistics": "nuki_ble_constants.h",
+    "DailyStatistics": "nuki_ble_constants.h",
 }
 
 TESTS = r'''
@@ -127,6 +128,24 @@ int main() {
     JsonDocument doc;
     json_form::general_statistics(odd, doc.to<JsonObject>());
     assert(strlen(doc["firstCalibration"].as<const char *>()) == 10);
+  }
+  {
+    static_assert(sizeof(DailyStatistics) == 48);
+    static_assert(offsetof(DailyStatistics, version) == 4);
+    static_assert(offsetof(DailyStatistics, maxTemperature) == 29);
+    static_assert(offsetof(DailyStatistics, idleTime) == 36);
+    const uint8_t data[] = {0xEA, 0x07, 12, 18, 1, 7, 0, 1, 0, 0x2C, 0x01, 0x84, 0x03, 0x7C, 0x15, 3, 0, 0, 0,
+                            0x90, 0x01, 0xE8, 0x03, 0x18, 0x15, 40, 0, 41, 0, 25, 0xFD, 11, 6, 0, 90, 80,
+                            0x80, 0x51, 0x01, 0x00, 0x10, 0x0E, 0, 0, 60, 0, 0, 0};
+    static_assert(sizeof(data) == sizeof(DailyStatistics));
+    assert(form(json_form::daily_statistics, received<DailyStatistics>(data, sizeof(data))) ==
+           R"({"date":"2026-12-18","successfulLockActions":7,"erroneousLockActions":1,"avgCurrentLock":300,)"
+           R"("maxCurrentLock":900,"batteryMinStartVoltageLock":5.5,"successfulUnlatchActions":3,)"
+           R"("erroneousUnlatchActions":0,"avgCurrentUnlatch":400,"maxCurrentUnlatch":1000,)"
+           R"("batteryMinStartVoltageUnlatch":5.4,"incomingCommands":40,"outgoingCommands":41,)"
+           R"("maxTemperature":25,"minTemperature":-3,"avgTemperature":11,"doorSensorStatusChanges":6,)"
+           R"("maxBatteryPercentage":90,"minBatteryPercentage":80,"idleTime":86400,"connectionTime":3600,)"
+           R"("actionTime":60})");
   }
   puts("ok");
   return 0;

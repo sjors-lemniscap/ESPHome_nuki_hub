@@ -81,6 +81,21 @@ class NukiLock : public NukiBle {
     CmdResult request_general_statistics(GeneralStatistics* retrievedGeneralStatistics);
 
     /**
+     * @brief Asks the lock for its daily statistics and collects the records for
+     * get_daily_statistics(): one per day, at most the five the request asks for. They keep
+     * arriving after the result, like the entries of the other lists.
+     */
+    CmdResult retrieve_daily_statistics();
+
+    /**
+     * @brief Get the daily statistics received after retrieve_daily_statistics()
+     *
+     * @param requestedDailyStatistics list to store the returned records
+     */
+    void get_daily_statistics(std::vector<DailyStatistics>* requestedDailyStatistics);
+    size_t get_daily_statistics_list_size() const { return this->list_of_daily_statistics_.size(); }
+
+    /**
      * @brief Reports the (emulated) door sensor state to the lock via BLE (0x0092).
      *        Frame: [deviceState=0x10][0x00][doorFlag: 0x00=closed, >=0x01=open][0x00]
      *        + challenge nonce (appended by the challenge state machine), no PIN.
@@ -638,6 +653,8 @@ class NukiLock : public NukiBle {
     bool general_statistics_received_{false};
     bool general_statistics_request_started_{false};
     DailyStatistics daily_statistics_;
+    std::vector<DailyStatistics> list_of_daily_statistics_;
+    bool daily_statistics_request_started_{false};
     DoorSensorConfig door_sensor_config_;
 };
 

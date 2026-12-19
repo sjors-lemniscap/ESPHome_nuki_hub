@@ -3,6 +3,7 @@
 #include "nuki_ble_utils.h"
 
 #include <vector>
+#include <cstddef>
 #include <cstdint>
 #include <algorithm>
 #include <cstring>
@@ -690,6 +691,28 @@ CmdResult NukiLock::request_general_statistics(GeneralStatistics* retrievedGener
   return result;
 }
 
+CmdResult NukiLock::retrieve_daily_statistics() {
+  // Called once per tick until done: clear the list when the request starts only, records
+  // can arrive before the tick that reports success
+  if (!this->daily_statistics_request_started_) {
+    this->list_of_daily_statistics_.clear();
+    this->daily_statistics_request_started_ = true;
+  }
+
+  CmdResult result = this->request_daily_statistics();
+  if (result != CmdResult::Working) {
+    this->daily_statistics_request_started_ = false;
+  }
+  return result;
+}
+
+void NukiLock::get_daily_statistics(std::vector<DailyStatistics>* requestedDailyStatistics) {
+  requestedDailyStatistics->clear();
+  for (const auto &day : this->list_of_daily_statistics_) {
+    requestedDailyStatistics->push_back(day);
+  }
+}
+
 CmdResult NukiLock::retrieve_time_control_entries() {
   NukiAction action{};
 
@@ -1085,7 +1108,16 @@ void NukiLock::handle_return_message(Command returnCode, unsigned char* data, ui
       break;
     }
     case Command::DailyStatistics : {
+      if (dataLen < offsetof(DailyStatistics, version)) {
+        // Not even a date
+        break;
+      }
+      this->daily_statistics_ = DailyStatistics();
       memcpy(&this->daily_statistics_, data, std::min<size_t>(dataLen, sizeof(this->daily_statistics_)));
+      // retrieve_daily_statistics() starts a new list; capped so it cannot grow without end
+      if (this->list_of_daily_statistics_.size() < 31) {
+        this->list_of_daily_statistics_.push_back(this->daily_statistics_);
+      }
       if (this->debug_nuki_readable_data_) {
         log_daily_statistics(this->daily_statistics_, true);
       }
@@ -1113,6 +1145,7 @@ void NukiLock::abort_command() {
   this->time_control_request_started_ = false;
   this->log_request_started_ = false;
   this->general_statistics_request_started_ = false;
+  this->daily_statistics_request_started_ = false;
 }
 
 void NukiLock::log_error_code(uint8_t error_code) {
