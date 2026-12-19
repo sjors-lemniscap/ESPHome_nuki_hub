@@ -38,6 +38,7 @@ class NukiHubSettingBase {
   /// Where it is written, known once it was looked up
   const char *json_key_{""};
   const char *command_topic_{"/configuration/action"};
+  const char *command_prefix_{""};
 };
 
 #ifdef USE_SWITCH

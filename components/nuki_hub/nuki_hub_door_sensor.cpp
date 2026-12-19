@@ -33,17 +33,6 @@ void door_sensor_config(const DoorSensorConfig &config, JsonObject json) {
 // Smart Lock: the settings of its door sensor
 // --------------------------------------------------------------------------------------------
 
-void NukiHubLock::register_device_handlers() {
-  this->subscribe_("/doorSensor/configAction", [this](const std::string &payload) {
-    if (payload.empty() || payload == "--") {
-      return;
-    }
-    this->handle_door_sensor_config_action_(payload);
-  });
-}
-
-void NukiHubLock::reset_device_command_topics() { this->publish_("/doorSensor/configAction", "--"); }
-
 Operation NukiHubLock::make_door_sensor_config_operation() {
   Operation op;
   if (!this->door_sensor_present_ || !this->door_sensor_config_supported_) {

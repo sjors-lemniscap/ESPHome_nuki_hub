@@ -632,6 +632,13 @@ class NukiBle : public esphome::esp32_ble_client::BLEClientBase {
     bool debug_nuki_connect_ = false;
     bool debug_nuki_communication_ = false;
     bool debug_nuki_readable_data_ = false;
+
+    /// While a command that carries a password is under way, the traffic is not dumped to
+    /// the log, whatever the debug settings say. Ends with the command, or when it is aborted.
+    void hush_(bool on);
+    bool hushed_ = false;
+    bool hushed_hex_data_ = false;
+    bool hushed_readable_data_ = false;
     bool debug_nuki_hex_data_ = false;
     bool debug_nuki_command_ = false;
 

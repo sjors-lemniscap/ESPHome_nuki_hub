@@ -24,6 +24,11 @@ All below `<prefix>/opener` or `<prefix>/lock`. Topics in the "write" rows are s
 | `query/lockstate`, `query/config`, `query/battery`, `query/keypad` | write | `1` reads again, and is answered with `0` on the same topic |
 | `query/lockstateCommandResult` | read | |
 | `doorSensorState` | read | Smart Lock only |
+| `builtin/wifiJson` | read | Smart Lock with Wi-Fi of its own: whether that Wi-Fi is on, `enabled`, `serverBridgeId` and `expertSettings`. Refreshed together with the device configuration. A lock that refuses the request is not asked again until the ESP32 restarts |
+| `builtin/mqttJson` | read | the settings of the lock's own MQTT client: `enabled`, `hostName`, `userName`, `secureConnection`, `autoDiscovery` and `lockingEnabled`. The broker password is never published |
+| `builtin/wifiScanJson` | read | the networks the lock found in its last scan, as a JSON list: `ssid`, `type` and `signal` |
+| `builtin/action` | write | a JSON object with an `action`. `{"action":"scanWifi"}` starts a scan (`duration` in seconds, 1 to 30, default 10). `{"action":"setWifi","enabled":1}` switches the lock's Wi-Fi. `{"action":"connectWifi","ssid":"...","type":3,"passphrase":"..."}` joins a network (`type` as the scan reported it; without `passphrase` an open one). `{"action":"setMqtt", ...}` takes any of `enabled`, `hostName`, `userName`, `passphrase`, `secureConnection`, `autoDiscovery` and `lockingEnabled`; what is left out keeps its value. Switches may be `1`/`0` as numbers or text, or `true`/`false`. Needs the security PIN, like `configuration/action`. A passphrase sent this way passes through the broker in clear text: the topic is overwritten with `--` as soon as it is read, and nothing of the command is logged |
+| `builtin/commandResult` | read | `success`, `failed`, `invalidJson`, `invalidAction`, `invalidValue`, `noWifiConfig` or `noMqttConfig` (the settings could not be read first), `notPaired`, `noPinSet`, `noValidPinSet`, or one of the words of `commandResult` |
 | `doorSensor/configJson` | read | Smart Lock only: the settings of the door sensor paired to the lock, `enabled`, `doorAjarTimeout` and, if the lock sends them, `doorAjarLoggingEnabled` and `doorStatusMismatchLoggingEnabled`. Refreshed together with the device configuration while `doorSensorState` is anything but `unavailable`. A lock that refuses the request is not asked again until the ESP32 restarts |
 | `doorSensor/configAction` | write | Smart Lock only: a JSON object with any of those four changes them, `{"doorAjarTimeout":30}`. Values may be numbers or text. The settings are read, the named ones replaced and all written back. Needs the security PIN, like `configuration/action` |
 | `doorSensor/configCommandResult` | read | `success`, `failed`, `invalidJson`, `invalidValue`, `notSupported` (a logging switch on a lock that does not report them), `noDoorSensorConfig` (the settings could not be read first), `notPaired`, `noPinSet`, `noValidPinSet`, or one of the words of `commandResult` |
@@ -90,6 +95,7 @@ result, so several clients can tell their own commands apart.
 | `keypad/configResult` | `keypad/configAction` |
 | `keypad/fingerprintResult` | `keypad/fingerprintAction` |
 | `doorSensor/configResult` | `doorSensor/configAction` |
+| `builtin/result` | `builtin/action`, with the name of the action and nothing else of the command |
 | `logEnabledResult` | `logEnabledAction`, which has no plain result: `success`, `failed`, `invalidValue`, `notPaired`, `noPinSet`, `noValidPinSet` or one of the words of `commandResult` |
 | `timecontrol/result` | `timecontrol/action` |
 | `authorization/result` | `authorization/action` |

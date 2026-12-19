@@ -19,6 +19,9 @@ bool NukiHubSettingBase::attach_(NukiHubComponent::DiscoverySetting &setting,
   if (setting.command_topic != nullptr) {
     this->command_topic_ = setting.command_topic;
   }
+  if (setting.command_prefix != nullptr) {
+    this->command_prefix_ = setting.command_prefix;
+  }
   const char *state_topic = setting.state_topic != nullptr
                                 ? setting.state_topic
                                 : (setting.advanced ? "/configuration/advancedJson" : "/configuration/basicJson");
@@ -48,7 +51,9 @@ void NukiHubSettingBase::write_(const std::string &value) {
     this->parent_->command(this->command_topic_, value);
     return;
   }
-  std::string payload = "{\"";
+  std::string payload = "{";
+  payload += this->command_prefix_;
+  payload += "\"";
   payload += this->json_key_;
   payload += "\":\"";
   payload += value;

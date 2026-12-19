@@ -125,6 +125,8 @@ button:
       name: "Lock query_battery"
     query_keypad:
       name: "Lock query_keypad"
+    builtin_wifi_scan:
+      name: "Lock builtin_wifi_scan"
 
 switch:
   - platform: nuki_hub
@@ -175,6 +177,10 @@ switch:
       name: "Lock door_ajar_logging"
     door_status_mismatch_logging:
       name: "Lock door_status_mismatch_logging"
+    builtin_wifi:
+      name: "Lock builtin_wifi"
+    builtin_mqtt:
+      name: "Lock builtin_mqtt"
   - platform: nuki_hub
     nuki_hub_id: opener
     pairing_mode:

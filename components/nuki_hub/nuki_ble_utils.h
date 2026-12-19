@@ -30,6 +30,8 @@ bool compare_char_array(unsigned char* a, unsigned char* b, uint8_t len);
 int encode(unsigned char* output, unsigned char* input, unsigned long long len, unsigned char* nonce, unsigned char* keyS);
 int decode(unsigned char* output, unsigned char* input, unsigned long long len, unsigned char* nonce, unsigned char* keyS);
 void generate_nonce(unsigned char* hexArray, uint8_t nrOfBytes, bool debug = false);
+/// Overwrites memory that held a password, in a way the compiler does not leave out
+void wipe(void *memory, size_t size);
 
 unsigned int calculate_crc(uint8_t data[], uint8_t start, uint16_t length);
 bool crc_valid(uint8_t* pData, uint16_t length, bool debug = false);

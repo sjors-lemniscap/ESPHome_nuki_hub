@@ -551,6 +551,44 @@ class NukiLock : public NukiBle {
      * @param wifiScanEntries list to store the returned Wifi scan entries
      */
     void get_wifi_scan_entries(std::vector<WifiScanEntry>* wifiScanEntries);
+    size_t get_wifi_scan_entry_list_size() const { return this->list_of_wifi_scan_entries_.size(); }
+
+    /**
+     * @brief Reads whether the lock's built-in Wi-Fi is on, and its expert settings (0x0085,
+     * answered with 0x0086). Locks with Wi-Fi only. A command that completes without the
+     * record counts as failed.
+     */
+    CmdResult request_wifi_config(WifiConfig* retrievedWifiConfig);
+
+    /**
+     * @brief Switches the lock's built-in Wi-Fi on or off (0x0087), with the expert settings
+     * as request_wifi_config() returned them.
+     */
+    CmdResult set_wifi_config(bool enabled, uint16_t expertSettings);
+
+    /**
+     * @brief Lets the lock join a Wi-Fi network (0x0082). Nothing of this command is logged.
+     */
+    CmdResult connect_wifi(const NewWifiConnection &newWifiConnection);
+
+    /**
+     * @brief Reads the settings of the lock's built-in MQTT client, without the password
+     * (0x008B, answered with 0x008C).
+     */
+    CmdResult request_mqtt_config(MqttConfig* retrievedMqttConfig);
+
+    /**
+     * @brief The same settings including the broker password, as the lock hands them out
+     * for a migration (0x008E, answered with 0x008F). Meant for writing a changed config
+     * back: nothing of it is logged or kept, and the caller clears its copy.
+     */
+    CmdResult request_mqtt_config_for_migration(MqttConfigForMigration* retrievedMqttConfig);
+
+    /**
+     * @brief Writes the settings of the lock's built-in MQTT client (0x008D), all of them.
+     * Nothing of this command is logged.
+     */
+    CmdResult set_mqtt_config(const NewMqttConfig &newMqttConfig);
 
     /**
      * @brief Returns battery critical state parsed from the battery state byte (battery critical byte)
@@ -666,7 +704,6 @@ class NukiLock : public NukiBle {
     MqttConfig mqtt_config_;
     MqttConfigForMigration mqtt_config_for_migration_;
     WifiConfig wifi_config_;
-    WifiConfigForMigration wifi_config_for_migration_;
     GeneralStatistics general_statistics_;
     bool general_statistics_received_{false};
     bool general_statistics_request_started_{false};
@@ -676,6 +713,12 @@ class NukiLock : public NukiBle {
     DoorSensorConfig door_sensor_config_;
     bool door_sensor_config_received_{false};
     bool door_sensor_config_request_started_{false};
+    bool wifi_scan_request_started_{false};
+    // One request for a record of the built-in network at a time: which, and whether it came
+    Command network_request_{Command::Empty};
+    bool network_record_received_{false};
+    /// Sends a request that is answered with one record, see request_wifi_config()
+    CmdResult request_network_record_(Command request);
 };
 
 }  // namespace esphome::nuki_hub

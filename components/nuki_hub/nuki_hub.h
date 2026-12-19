@@ -39,7 +39,7 @@ static const char *const NUKI_HUB_VERSION = "0.1.0";
 
 /// What an entity needs to make sense. Without it the entity is taken back in Home Assistant;
 /// one that needs a Smart Lock is never announced for an Opener.
-enum : uint8_t { NEEDS_KEYPAD = 1, NEEDS_DOOR_SENSOR = 2, NEEDS_LOCK = 8 };
+enum : uint8_t { NEEDS_KEYPAD = 1, NEEDS_DOOR_SENSOR = 2, NEEDS_BUILTIN_NETWORK = 4, NEEDS_LOCK = 8 };
 
 /// One unit of work on the Bluetooth link. `step` is called on every tick until it returns
 /// something other than CmdResult::Working, `done` once with the final result.
@@ -251,6 +251,8 @@ class NukiHubComponent : public Component, public SmartlockEventHandler {
     /// Whether Home Assistant shows the entity without being asked to
     bool enabled{true};
     const char *icon{nullptr};
+    /// What goes before the key in the command: "\"action\":\"setWifi\","
+    const char *command_prefix{nullptr};
 
     const char *id() const { return this->object != nullptr ? this->object : this->key; }
   };
@@ -303,6 +305,8 @@ class NukiHubComponent : public Component, public SmartlockEventHandler {
   virtual Operation make_daily_statistics_operation() { return {}; }
   /// The settings of a door sensor paired to a Smart Lock. Without a step as above.
   virtual Operation make_door_sensor_config_operation() { return {}; }
+  /// The Wi-Fi and MQTT settings of a Smart Lock that has them built in. Without a step as above.
+  virtual Operation make_builtin_network_operation() { return {}; }
   /// Command topics only this kind of device has, and their reset when the broker is back
   virtual void register_device_handlers() {}
   virtual void reset_device_command_topics() {}
@@ -316,6 +320,7 @@ class NukiHubComponent : public Component, public SmartlockEventHandler {
   virtual void handle_time_control_action(const std::string &payload) = 0;
   virtual bool has_keypad() const = 0;
   virtual bool has_door_sensor() const { return false; }
+  virtual bool has_builtin_network() const { return false; }
   virtual bool config_valid() const = 0;
   virtual void publish_unavailable() {}
   virtual bool battery_critical() = 0;
@@ -431,6 +436,8 @@ class NukiHubComponent : public Component, public SmartlockEventHandler {
   void set_ring_entity_(bool ringing);
   /// Announces the device to Home Assistant over MQTT
   void publish_discovery_(uint32_t nuki_id, const std::string &name, const std::string &firmware);
+  /// Announces again if what the device has (a keypad, built-in Wi-Fi, ...) changed since
+  void refresh_discovery_();
   Operation make_fingerprint_operation_();
   /// What the device last heard from a Keypad 2, on keypad/infoJson
   Operation make_keypad_info_operation_();
@@ -526,6 +533,7 @@ class NukiHubComponent : public Component, public SmartlockEventHandler {
   bool want_daily_statistics_{false};
   bool want_door_sensor_config_{false};
   bool want_log_enabled_{false};
+  bool want_builtin_network_{false};
   Keypad2Config keypad_config_{};
   /// What the device had (a keypad, ...) when its entities were last announced or taken back
   uint8_t discovery_presence_{0};
@@ -756,6 +764,12 @@ void general_statistics(const GeneralStatistics &stats, JsonObject json);
 void daily_statistics(const DailyStatistics &stats, JsonObject json);
 /// The settings of the lock's door sensor. The two logging switches are only there when the lock sent them.
 void door_sensor_config(const DoorSensorConfig &config, JsonObject json);
+/// Whether the lock's own Wi-Fi is on
+void builtin_wifi(const WifiConfig &wifi, JsonObject json);
+/// A network the lock found in a scan
+void wifi_scan_entry(const WifiScanEntry &entry, JsonObject json);
+/// The settings of the lock's own MQTT client. The record has no password.
+void builtin_mqtt(const MqttConfig &mqtt, JsonObject json);
 /// The three version bytes of a firmware update log entry, as "firmwareVersion"
 void firmware_update(const uint8_t *version, JsonObject json);
 /// The two data bytes of a keypad error log entry

@@ -163,6 +163,11 @@ The settings of a Keypad 2 are announced too, when the device has a keypad: they
 So are those of a Smart Lock's door sensor (`doorSensor/configJson`,
 `doorSensor/configAction`). A lock has a door sensor when its `doorSensorState` is anything
 but `unavailable`: a sensor that was switched off stays, so it can be switched on again.
+A Smart Lock with Wi-Fi of its own gets a switch for that Wi-Fi and one for its MQTT client
+(`builtin/wifiJson`, `builtin/mqttJson`, written through `builtin/action`), once it has
+answered the request for them. Mind that the first switches off what the lock's own apps
+and Nuki's cloud reach it by. Joining a network and the broker settings need
+`builtin/action` itself, see [topics](topics.md#topics).
 The activity log switch reads `logEnabled` and writes `logEnabledAction`, for a Smart Lock
 and an Opener alike. (A Smart Lock had it as "Activity log" before, read from the
 configuration topic, which only has the state once the lock was asked for it; that entity
@@ -209,10 +214,10 @@ button:
 
 | Platform | Smart Lock | Opener | Both |
 | --- | --- | --- | --- |
-| `switch` | `bluetooth_pairing_enabled`, `auto_unlatch`, `led_enabled`, `night_mode_enabled`, `night_mode_auto_lock_enabled`, `night_mode_auto_unlock_disabled`, `night_mode_immediate_lock_on_start_enabled`, `auto_lock_enabled`, `auto_unlock_disabled`, `immediate_auto_lock_enabled`, `auto_update_enabled`, `single_lock_enabled`, `dst_mode_enabled`, `auto_battery_type_detection_enabled`, `slow_speed_during_night_mode_enabled`, `detached_cylinder_enabled`, `keypad_theft_detection`, `door_sensor_enabled`, `door_ajar_logging`, `door_status_mismatch_logging` | `led_flash_enabled`, `sound_confirmation`, `disable_rto_after_ring`, `random_electric_strike_delay` | `pairing_mode`, `button_enabled`, `logging_enabled` |
+| `switch` | `bluetooth_pairing_enabled`, `auto_unlatch`, `led_enabled`, `night_mode_enabled`, `night_mode_auto_lock_enabled`, `night_mode_auto_unlock_disabled`, `night_mode_immediate_lock_on_start_enabled`, `auto_lock_enabled`, `auto_unlock_disabled`, `immediate_auto_lock_enabled`, `auto_update_enabled`, `single_lock_enabled`, `dst_mode_enabled`, `auto_battery_type_detection_enabled`, `slow_speed_during_night_mode_enabled`, `detached_cylinder_enabled`, `keypad_theft_detection`, `door_sensor_enabled`, `door_ajar_logging`, `door_status_mismatch_logging`, `builtin_wifi`, `builtin_mqtt` | `led_flash_enabled`, `sound_confirmation`, `disable_rto_after_ring`, `random_electric_strike_delay` | `pairing_mode`, `button_enabled`, `logging_enabled` |
 | `number` | `led_brightness`, `timezone_offset`, `lock_n_go_timeout`, `auto_lock_timeout`, `unlatch_duration`, `unlocked_position_offset`, `locked_position_offset`, `single_locked_position_offset`, `unlocked_to_locked_transition_offset`, `door_ajar_timeout` | `sound_level`, `rto_timeout`, `electric_strike_delay`, `electric_strike_duration`, `doorbell_suppression_duration` | `keypad_led_brightness`, `keypad_battery_type`, `keypad_button_mode`, `keypad_lock_action` (Keypad 2) |
 | `select` | `timezone`, `advertising_mode`, `battery_type`, `motor_speed` | `sound_ring`, `sound_open`, `sound_rto`, `sound_cm`, `doorbell_suppression` | `single_button_press_action`, `double_button_press_action`, `fob_action_1` to `3` |
-| `button` | `request_calibration` | | `unpair`, `reboot` (the Nuki device), `query_state`, `query_config`, `query_battery`, `query_keypad` |
+| `button` | `request_calibration`, `builtin_wifi_scan` | | `unpair`, `reboot` (the Nuki device), `query_state`, `query_config`, `query_battery`, `query_keypad` |
 
 Changing a setting needs the security PIN. The configuration is read again after every
 write, so an entity shows what the device really has.
@@ -242,6 +247,10 @@ back.
 | Door sensor enabled | switch | `doorSensor/configJson`, writes `doorSensor/configAction` | a Smart Lock with a door sensor |
 | Door ajar timeout (0 to 255) | number | the same | a Smart Lock with a door sensor |
 | Door ajar logging, Door status mismatch logging | switch, disabled until enabled | the same; unknown on a lock that does not report them | a Smart Lock with a door sensor |
+| Built-in Wi-Fi | switch, disabled until enabled | `builtin/wifiJson`, writes `builtin/action` | a Smart Lock that answered for its own Wi-Fi |
+| Built-in MQTT | switch, disabled until enabled | `builtin/mqttJson`, writes `builtin/action` | the same |
+| Built-in MQTT broker | sensor, disabled until enabled | `builtin/mqttJson`: the host name | the same |
+| Built-in Wi-Fi scan | button, disabled until enabled | writes `builtin/action`; the networks come on `builtin/wifiScanJson` | the same |
 
 The three from the activity log stay unknown until the log holds such an entry that was not
 published before.

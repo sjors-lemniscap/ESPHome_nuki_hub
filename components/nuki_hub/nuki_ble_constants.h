@@ -299,6 +299,24 @@ struct __attribute__((packed)) MqttConfigForMigration {
   uint8_t passphrase[32];
 };
 
+/// What SetMqttConfig takes: the settings of the lock's own MQTT client, the password in the middle
+struct __attribute__((packed)) NewMqttConfig {
+  uint8_t enabled = 0;
+  uint8_t hostName[32] = {0};
+  uint8_t userName[32] = {0};
+  uint8_t passphrase[32] = {0};
+  uint8_t secureConnection = 0;
+  uint8_t autoDiscovery = 0;
+  uint8_t lockingEnabled = 0;
+};
+
+/// What ConnectWifi takes: the network the lock is to join
+struct __attribute__((packed)) NewWifiConnection {
+  uint8_t ssid[32] = {0};
+  uint8_t type = 0;  // as reported in a WifiScanEntry
+  uint8_t passphrase[64] = {0};
+};
+
 struct __attribute__((packed)) WifiScanEntry {
   uint8_t ssid[32];
   uint8_t type = 0;

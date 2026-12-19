@@ -48,6 +48,9 @@ SETTINGS = {
     "door_sensor_enabled": "door_sensor_enabled",
     "door_ajar_logging": "door_ajar_logging",
     "door_status_mismatch_logging": "door_status_mismatch_logging",
+    # Smart Lock with Wi-Fi of its own: that Wi-Fi and its MQTT client, builtin/wifiJson and builtin/mqttJson
+    "builtin_wifi": "builtin_wifi",
+    "builtin_mqtt": "builtin_mqtt",
 }
 
 CONFIG_SCHEMA = cv.Schema(

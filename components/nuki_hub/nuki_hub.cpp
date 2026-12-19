@@ -1171,6 +1171,7 @@ bool NukiHubComponent::start_next_operation_() {
     this->want_daily_statistics_ = true;
     this->want_door_sensor_config_ = true;
     this->want_log_enabled_ = true;
+    this->want_builtin_network_ = true;
     this->op_ = this->make_config_operation();
   } else if (this->want_time_) {
     this->want_time_ = false;
@@ -1246,6 +1247,15 @@ bool NukiHubComponent::start_next_operation_() {
       return false;
     }
     this->op_ = this->make_daily_statistics_operation();
+    if (!this->op_.step) {
+      return false;
+    }
+  } else if (this->want_builtin_network_ && this->config_valid()) {
+    this->want_builtin_network_ = false;
+    if (!this->pin_valid_) {
+      return false;
+    }
+    this->op_ = this->make_builtin_network_operation();
     if (!this->op_.step) {
       return false;
     }
@@ -2044,16 +2054,25 @@ static const char *const KEYPAD_INFO_SENSORS[] = {"keypad_battery_voltage", "key
 
 uint8_t NukiHubComponent::discovery_presence_now_() const {
   return (this->has_keypad() ? NEEDS_KEYPAD : 0) | (this->has_door_sensor() ? NEEDS_DOOR_SENSOR : 0) |
+         (this->has_builtin_network() ? NEEDS_BUILTIN_NETWORK : 0) |
          (strcmp(this->kind(), "lock") == 0 ? NEEDS_LOCK : 0);
 }
 
-// Entities that only read a topic
+void NukiHubComponent::refresh_discovery_() {
+  // While entities are on their way the last of them looks at this itself
+  if (this->discovery_nuki_id_ != 0 && this->discovery_published_ &&
+      this->discovery_presence_ != this->discovery_presence_now_()) {
+    this->publish_discovery_(this->discovery_nuki_id_, this->discovery_device_name_, this->discovery_firmware_);
+  }
+}
+
+// Entities that only read a topic, and buttons, which only write one
 struct DiscoveryEntity {
   const char *component;
   const char *object;
   const char *name;
   const char *topic;
-  /// nullptr: the payload as it is
+  /// nullptr: the payload as it is. Of a button: what it writes.
   const char *value_template;
   uint8_t needs;
   bool enabled;
@@ -2075,6 +2094,11 @@ static const DiscoveryEntity EXTRA_ENTITIES[] = {
     {"binary_sensor", "keypad_update_pending", "Keypad settings update pending", "/keypad/configJson",
      "{{ 'ON' if value_json.updatePending | int == 1 else 'OFF' }}", NEEDS_KEYPAD, false, nullptr, nullptr, nullptr,
      nullptr},
+    // The lock's own Wi-Fi and MQTT client
+    {"sensor", "builtin_mqtt_host", "Built-in MQTT broker", "/builtin/mqttJson", "{{ value_json.hostName }}",
+     NEEDS_BUILTIN_NETWORK | NEEDS_LOCK, false, "mdi:server-network", nullptr, nullptr, nullptr},
+    {"button", "builtin_wifi_scan", "Built-in Wi-Fi scan", "/builtin/action", "{\"action\":\"scanWifi\"}",
+     NEEDS_BUILTIN_NETWORK | NEEDS_LOCK, false, nullptr, nullptr, nullptr, nullptr},
 };
 
 void NukiHubComponent::publish_discovery_(uint32_t nuki_id, const std::string &name, const std::string &firmware) {
@@ -2086,7 +2110,8 @@ void NukiHubComponent::publish_discovery_(uint32_t nuki_id, const std::string &n
   this->discovery_device_name_ = name.empty() ? std::string("Nuki ") + this->kind() : name;
 #ifdef USE_MQTT
   if (this->discovery_published_ && this->discovery_presence_ != this->discovery_presence_now_()) {
-    // A keypad or a door sensor was added or removed: its entities are announced or taken back
+    // A keypad or a door sensor was added or removed, or the lock turned out to have Wi-Fi of
+    // its own: the entities of that are announced or taken back
     this->discovery_published_ = false;
     this->discovery_cursor_ = 0;
   }
@@ -2336,9 +2361,14 @@ void NukiHubComponent::publish_discovery_(uint32_t nuki_id, const std::string &n
     announce(entity.component, entity.object, [&](JsonObject json) {
       json["name"] = entity.name;
       json["entity_category"] = "diagnostic";
-      json["state_topic"] = base + entity.topic;
-      if (entity.value_template != nullptr) {
-        json["value_template"] = entity.value_template;
+      if (strcmp(entity.component, "button") == 0) {
+        json["command_topic"] = base + entity.topic;
+        json["payload_press"] = entity.value_template;
+      } else {
+        json["state_topic"] = base + entity.topic;
+        if (entity.value_template != nullptr) {
+          json["value_template"] = entity.value_template;
+        }
       }
       if (!entity.enabled) {
         json["enabled_by_default"] = false;
@@ -2372,6 +2402,9 @@ void NukiHubComponent::publish_discovery_(uint32_t nuki_id, const std::string &n
     }
     announce(component, setting.id(), [&](JsonObject json) {
       const std::string key = setting.key;
+      // {"<key>":"<value>"}, after what the command needs besides
+      const std::string open =
+          std::string("{") + (setting.command_prefix != nullptr ? setting.command_prefix : "") + "\"" + key + "\":\"";
       json["name"] = setting.name;
       json["entity_category"] = "config";
       if (setting.state_topic != nullptr) {
@@ -2398,17 +2431,17 @@ void NukiHubComponent::publish_discovery_(uint32_t nuki_id, const std::string &n
         for (const char *option : setting.options) {
           options.add(option);
         }
-        json["command_template"] = "{\"" + key + "\":\"{{ value }}\"}";
+        json["command_template"] = open + "{{ value }}\"}";
       } else if (number) {
         json["min"] = setting.min;
         json["max"] = setting.max;
         json["mode"] = "box";
-        json["command_template"] = "{\"" + key + "\":\"{{ value | int }}\"}";
+        json["command_template"] = open + "{{ value | int }}\"}";
       } else {
         json["state_on"] = "1";
         json["state_off"] = "0";
-        json["payload_on"] = key.empty() ? std::string("1") : "{\"" + key + "\":\"1\"}";
-        json["payload_off"] = key.empty() ? std::string("0") : "{\"" + key + "\":\"0\"}";
+        json["payload_on"] = key.empty() ? std::string("1") : open + "1\"}";
+        json["payload_off"] = key.empty() ? std::string("0") : open + "0\"}";
       }
     });
   };

@@ -15,6 +15,13 @@ namespace esphome::nuki_hub {
 
 static const char *const TAG = "NukiBle";
 
+void wipe(void *memory, size_t size) {
+  volatile uint8_t *bytes = static_cast<volatile uint8_t *>(memory);
+  while (size-- > 0) {
+    *bytes++ = 0;
+  }
+}
+
 void print_buffer(const uint8_t* buff, const uint8_t size, const bool asChars, const char* header, bool debug) {
   if (debug) {
     char tmp[16];

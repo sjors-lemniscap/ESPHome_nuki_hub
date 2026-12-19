@@ -537,7 +537,7 @@ void log_new_advanced_config(NewAdvancedConfig newAdvancedConfig, bool debug) {
 
 void log_wifi_scan_entry(WifiScanEntry wifiScanEntry, bool debug) {
   if (debug) {
-    ESP_LOGD(TAG, "ssid: %s", (const char*)wifiScanEntry.ssid);
+    ESP_LOGD(TAG, "ssid: %.*s", (int) sizeof(wifiScanEntry.ssid), (const char*)wifiScanEntry.ssid);
     ESP_LOGD(TAG, "type: %u", (unsigned int)wifiScanEntry.type);
     ESP_LOGD(TAG, "signal raw: %u", (unsigned int)wifiScanEntry.signal);
     ESP_LOGD(TAG, "signal: %u", (unsigned int)(wifiScanEntry.signal & 255));
@@ -547,8 +547,8 @@ void log_wifi_scan_entry(WifiScanEntry wifiScanEntry, bool debug) {
 void log_mqtt_config(MqttConfig mqttConfig, bool debug) {
   if (debug) {
     ESP_LOGD(TAG, "enabled: %u", (unsigned int)mqttConfig.enabled);
-    ESP_LOGD(TAG, "hostName: %s", (const char*)mqttConfig.hostName);
-    ESP_LOGD(TAG, "userName: %s", (const char*)mqttConfig.userName);
+    ESP_LOGD(TAG, "hostName: %.*s", (int) sizeof(mqttConfig.hostName), (const char*)mqttConfig.hostName);
+    ESP_LOGD(TAG, "userName: %.*s", (int) sizeof(mqttConfig.userName), (const char*)mqttConfig.userName);
     ESP_LOGD(TAG, "secureConnection: %u", (unsigned int)mqttConfig.secureConnection);
     ESP_LOGD(TAG, "autoDiscovery: %u", (unsigned int)mqttConfig.autoDiscovery);
     ESP_LOGD(TAG, "lockingEnabled: %u", (unsigned int)mqttConfig.lockingEnabled);
@@ -558,12 +558,12 @@ void log_mqtt_config(MqttConfig mqttConfig, bool debug) {
 void log_mqtt_config_for_migration(MqttConfigForMigration mqttConfigForMigration, bool debug) {
   if (debug) {
     ESP_LOGD(TAG, "enabled: %u", (unsigned int)mqttConfigForMigration.enabled);
-    ESP_LOGD(TAG, "hostName: %s", (const char*)mqttConfigForMigration.hostName);
-    ESP_LOGD(TAG, "userName: %s", (const char*)mqttConfigForMigration.userName);
+    ESP_LOGD(TAG, "hostName: %.*s", (int) sizeof(mqttConfigForMigration.hostName), (const char*)mqttConfigForMigration.hostName);
+    ESP_LOGD(TAG, "userName: %.*s", (int) sizeof(mqttConfigForMigration.userName), (const char*)mqttConfigForMigration.userName);
     ESP_LOGD(TAG, "secureConnection: %u", (unsigned int)mqttConfigForMigration.secureConnection);
     ESP_LOGD(TAG, "autoDiscovery: %u", (unsigned int)mqttConfigForMigration.autoDiscovery);
     ESP_LOGD(TAG, "lockingEnabled: %u", (unsigned int)mqttConfigForMigration.lockingEnabled);
-    ESP_LOGD(TAG, "passphrase: %s", (const char*)mqttConfigForMigration.passphrase);
+    // The passphrase is not logged
   }
 }
 
@@ -583,9 +583,9 @@ void log_wifi_config(WifiConfig wifiConfig, bool debug) {
 
 void log_wifi_config_for_migration(WifiConfigForMigration wifiConfigForMigration, bool debug) {
   if (debug) {
-    ESP_LOGD(TAG, "ssid: %s", (const char*)wifiConfigForMigration.ssid);
+    ESP_LOGD(TAG, "ssid: %.*s", (int) sizeof(wifiConfigForMigration.ssid), (const char*)wifiConfigForMigration.ssid);
     ESP_LOGD(TAG, "type: %u", (unsigned int)wifiConfigForMigration.type);
-    ESP_LOGD(TAG, "passphrase: %s", (const char*)wifiConfigForMigration.passphrase);
+    // The passphrase is not logged
   }
 }
 

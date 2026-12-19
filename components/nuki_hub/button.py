@@ -22,6 +22,8 @@ COMMANDS = {
     "query_config": ("/query/config", "1"),
     "query_battery": ("/query/battery", "1"),
     "query_keypad": ("/query/keypad", "1"),
+    # Smart Lock with Wi-Fi of its own: lets it look for networks, the list comes on builtin/wifiScanJson
+    "builtin_wifi_scan": ("/builtin/action", '{"action":"scanWifi"}'),
 }
 
 CONFIG_SCHEMA = cv.Schema(

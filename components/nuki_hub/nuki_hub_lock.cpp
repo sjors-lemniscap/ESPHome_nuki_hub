@@ -250,7 +250,9 @@ std::vector<NukiHubComponent::DiscoverySetting> NukiHubLock::discovery_settings(
 }
 
 // The settings outside the configuration topics. Those of the door sensor are read from
-// doorSensor/configJson and written through doorSensor/configAction.
+// doorSensor/configJson and written through doorSensor/configAction; the two switches of the
+// lock's own Wi-Fi and MQTT client from builtin/wifiJson and builtin/mqttJson, through
+// builtin/action.
 std::vector<NukiHubComponent::DiscoverySetting> NukiHubLock::extra_settings() const {
   std::vector<DiscoverySetting> settings = NukiHubComponent::extra_settings();
   const std::vector<DiscoverySetting> own = {
@@ -258,9 +260,32 @@ std::vector<NukiHubComponent::DiscoverySetting> NukiHubLock::extra_settings() co
       {"doorAjarTimeout", "Door ajar timeout", false, 0, 255, {}, "door_ajar_timeout", "/doorSensor/configJson", "/doorSensor/configAction", NEEDS_DOOR_SENSOR, true, "mdi:door-open"},
       {"doorAjarLoggingEnabled", "Door ajar logging", false, 0, 0, {}, "door_ajar_logging", "/doorSensor/configJson", "/doorSensor/configAction", NEEDS_DOOR_SENSOR, false, nullptr},
       {"doorStatusMismatchLoggingEnabled", "Door status mismatch logging", false, 0, 0, {}, "door_status_mismatch_logging", "/doorSensor/configJson", "/doorSensor/configAction", NEEDS_DOOR_SENSOR, false, nullptr},
+      {"enabled", "Built-in Wi-Fi", false, 0, 0, {}, "builtin_wifi", "/builtin/wifiJson", "/builtin/action", NEEDS_BUILTIN_NETWORK, false, "mdi:wifi", "\"action\":\"setWifi\","},
+      {"enabled", "Built-in MQTT", false, 0, 0, {}, "builtin_mqtt", "/builtin/mqttJson", "/builtin/action", NEEDS_BUILTIN_NETWORK, false, "mdi:lan-connect", "\"action\":\"setMqtt\","},
   };
   settings.insert(settings.end(), own.begin(), own.end());
   return settings;
+}
+
+// The command topics an Opener does not have
+void NukiHubLock::register_device_handlers() {
+  this->subscribe_("/doorSensor/configAction", [this](const std::string &payload) {
+    if (payload.empty() || payload == "--") {
+      return;
+    }
+    this->handle_door_sensor_config_action_(payload);
+  });
+  this->subscribe_("/builtin/action", [this](const std::string &payload) {
+    if (payload.empty() || payload == "--") {
+      return;
+    }
+    this->handle_builtin_action_(payload);
+  });
+}
+
+void NukiHubLock::reset_device_command_topics() {
+  this->publish_("/doorSensor/configAction", "--");
+  this->publish_("/builtin/action", "--");
 }
 
 std::string NukiHubLock::state_text() const {

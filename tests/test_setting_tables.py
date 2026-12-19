@@ -80,8 +80,15 @@ class SettingTables(unittest.TestCase):
                 "door_ajar_timeout": ((0, 255), "doorAjarTimeout", *door),
                 "door_ajar_logging": ("switch", "doorAjarLoggingEnabled", *door),
                 "door_status_mismatch_logging": ("switch", "doorStatusMismatchLoggingEnabled", *door),
+                # Both are the key "enabled", of two topics, and both are an action of builtin/action
+                "builtin_wifi": ("switch", "enabled", "/builtin/wifiJson", "/builtin/action", "NEEDS_BUILTIN_NETWORK"),
+                "builtin_mqtt": ("switch", "enabled", "/builtin/mqttJson", "/builtin/action", "NEEDS_BUILTIN_NETWORK"),
             },
         )
+        source = (COMPONENT / "nuki_hub_lock.cpp").read_text()
+        for name, action in (("builtin_wifi", "setWifi"), ("builtin_mqtt", "setMqtt")):
+            row = re.search(r'\{"enabled", [^\n]*"' + name + r'"[^\n]*\},\n', source).group(0)
+            self.assertIn(r'"\"action\":\"' + action + r'\","},', row)
         # An entity name that is also a key of the configuration topics would be found there first
         names = set(self.extra) | set(self.lock_extra)
         self.assertEqual(len(names), len(self.extra) + len(self.lock_extra))

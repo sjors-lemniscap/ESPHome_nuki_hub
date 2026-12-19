@@ -1917,6 +1917,7 @@ void NukiBle::abort_command() {
   this->accessory_info_request_started_ = false;
   this->keypad2_config_request_started_ = false;
   this->logging_request_started_ = false;
+  this->hush_(false);
 }
 
 void NukiBle::set_event_handler(SmartlockEventHandler* handler) {
@@ -1953,6 +1954,22 @@ void NukiBle::set_debug_communication(bool enable) {
 
 void NukiBle::set_debug_readable_data(bool enable) {
   this->debug_nuki_readable_data_ = enable;
+}
+
+void NukiBle::hush_(bool on) {
+  if (on == this->hushed_) {
+    return;
+  }
+  this->hushed_ = on;
+  if (on) {
+    this->hushed_hex_data_ = this->debug_nuki_hex_data_;
+    this->hushed_readable_data_ = this->debug_nuki_readable_data_;
+    this->debug_nuki_hex_data_ = false;
+    this->debug_nuki_readable_data_ = false;
+  } else {
+    this->debug_nuki_hex_data_ = this->hushed_hex_data_;
+    this->debug_nuki_readable_data_ = this->hushed_readable_data_;
+  }
 }
 
 void NukiBle::set_debug_hex_data(bool enable) {

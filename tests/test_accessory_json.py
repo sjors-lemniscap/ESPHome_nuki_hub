@@ -26,6 +26,12 @@ STRUCTS = {
     "GeneralStatistics": "nuki_ble_constants.h",
     "DailyStatistics": "nuki_ble_constants.h",
     "DoorSensorConfig": "nuki_ble_constants.h",
+    "WifiConfig": "nuki_ble_constants.h",
+    "WifiScanEntry": "nuki_ble_constants.h",
+    "MqttConfig": "nuki_ble_constants.h",
+    "MqttConfigForMigration": "nuki_ble_constants.h",
+    "NewMqttConfig": "nuki_ble_constants.h",
+    "NewWifiConnection": "nuki_ble_constants.h",
 }
 
 TESTS = r'''
@@ -171,6 +177,132 @@ int main() {
            R"({"enabled":1,"doorAjarTimeout":30})");
   }
   {
+    // The lock's own Wi-Fi: serverBridgeId u32, wifiEnabled, wifiExpertSettings u16
+    static_assert(sizeof(WifiConfig) == 7);
+    static_assert(offsetof(WifiConfig, wifiEnabled) == 4 && offsetof(WifiConfig, wifiExpertSettings) == 5);
+    const uint8_t data[] = {0x78, 0x56, 0x34, 0x12, 1, 0x34, 0x12};
+    assert(form(json_form::builtin_wifi, received<WifiConfig>(data, sizeof(data))) ==
+           R"({"enabled":1,"serverBridgeId":305419896,"expertSettings":4660})");
+
+    // ssid[32], type, signal
+    static_assert(sizeof(WifiScanEntry) == 34);
+    static_assert(offsetof(WifiScanEntry, type) == 32 && offsetof(WifiScanEntry, signal) == 33);
+    uint8_t network[34] = {0};
+    memset(network, 's', 32);  // a name that fills the field has no terminator
+    network[32] = 3;
+    network[33] = 200;
+    assert(form(json_form::wifi_scan_entry, received<WifiScanEntry>(network, sizeof(network))) ==
+           R"({"ssid":"ssssssssssssssssssssssssssssssss","type":3,"signal":200})");
+
+    // ssid[32], type, passphrase[64]
+    static_assert(sizeof(NewWifiConnection) == 97);
+    static_assert(offsetof(NewWifiConnection, type) == 32 && offsetof(NewWifiConnection, passphrase) == 33);
+  }
+  {
+    // The lock's own MQTT client as it is read: enabled, hostName[32], userName[32], three switches
+    static_assert(sizeof(MqttConfig) == 68);
+    static_assert(offsetof(MqttConfig, hostName) == 1 && offsetof(MqttConfig, userName) == 33);
+    static_assert(offsetof(MqttConfig, secureConnection) == 65 && offsetof(MqttConfig, lockingEnabled) == 67);
+    // For a migration: the same and the password at the end
+    static_assert(sizeof(MqttConfigForMigration) == 100);
+    static_assert(offsetof(MqttConfigForMigration, lockingEnabled) == 67);
+    static_assert(offsetof(MqttConfigForMigration, passphrase) == 68);
+    // As it is written: the password in the middle
+    static_assert(sizeof(NewMqttConfig) == 100);
+    static_assert(offsetof(NewMqttConfig, userName) == 33 && offsetof(NewMqttConfig, passphrase) == 65);
+    static_assert(offsetof(NewMqttConfig, secureConnection) == 97 && offsetof(NewMqttConfig, autoDiscovery) == 98);
+    static_assert(offsetof(NewMqttConfig, lockingEnabled) == 99);
+
+    MqttConfigForMigration current{};
+    current.enabled = 1;
+    memset(current.hostName, 0, sizeof(current.hostName));
+    memcpy(current.hostName, "broker.example", 14);
+    memset(current.userName, 0, sizeof(current.userName));
+    memcpy(current.userName, "lock", 4);
+    current.secureConnection = 1;
+    current.autoDiscovery = 0;
+    current.lockingEnabled = 1;
+    memset(current.passphrase, 0, sizeof(current.passphrase));
+    memcpy(current.passphrase, "old secret", 10);
+
+    // What is published is the form without the password
+    MqttConfig read{};
+    memcpy(static_cast<void *>(&read), &current, sizeof(read));
+    const std::string published = form(json_form::builtin_mqtt, read);
+    assert(published == R"({"enabled":1,"hostName":"broker.example","userName":"lock","secureConnection":1,)"
+                        R"("autoDiscovery":0,"lockingEnabled":1})");
+
+    // Nothing named: everything is written back as it was, the password too
+    const int8_t none[4] = {-1, -1, -1, -1};
+    NewMqttConfig same{};
+    builtin::merge_mqtt(current, none, false, false, false, same);
+    assert(same.enabled == 1 && same.secureConnection == 1 && same.autoDiscovery == 0 && same.lockingEnabled == 1);
+    assert(memcmp(same.hostName, current.hostName, 32) == 0 && memcmp(same.userName, current.userName, 32) == 0);
+    assert(memcmp(same.passphrase, current.passphrase, 32) == 0);
+
+    // What is named replaces, what is not stays
+    JsonDocument command;
+    deserializeJson(command, R"({"enabled":"0","autoDiscovery":true,"hostName":"other.example","passphrase":"new"})");
+    const int8_t flags[4] = {builtin::flag_of(command["enabled"]), -1, builtin::flag_of(command["autoDiscovery"]), -1};
+    NewMqttConfig changed{};
+    assert(builtin::text_field(command["hostName"], changed.hostName, sizeof(changed.hostName)));
+    assert(builtin::text_field(command["passphrase"], changed.passphrase, sizeof(changed.passphrase)));
+    builtin::merge_mqtt(current, flags, true, false, true, changed);
+    assert(changed.enabled == 0 && changed.secureConnection == 1 && changed.autoDiscovery == 1);
+    assert(changed.lockingEnabled == 1);
+    assert(memcmp(changed.hostName, "other.example\0", 14) == 0 && changed.hostName[31] == 0);
+    assert(memcmp(changed.userName, current.userName, 32) == 0);
+    assert(memcmp(changed.passphrase, "new\0", 4) == 0 && changed.passphrase[31] == 0);
+  }
+  {
+    JsonDocument doc;
+    deserializeJson(doc, R"({"one":1,"zero":0,"text1":"1","text0":"0","yes":true,"no":false,"two":2,"word":"on",)"
+                         R"("real":1.5,"list":[1],"empty":"","exact":"12345678","long":"123456789"})");
+    assert(builtin::flag_of(doc["one"]) == 1 && builtin::flag_of(doc["zero"]) == 0);
+    assert(builtin::flag_of(doc["text1"]) == 1 && builtin::flag_of(doc["text0"]) == 0);
+    assert(builtin::flag_of(doc["yes"]) == 1 && builtin::flag_of(doc["no"]) == 0);
+    for (const char *key : {"two", "word", "real", "list", "empty", "missing"}) {
+      assert(builtin::flag_of(doc[key]) == -1);
+    }
+    uint8_t field[8];
+    memset(field, 'x', sizeof(field));
+    assert(builtin::text_field(doc["word"], field, sizeof(field)) && memcmp(field, "on\0\0\0\0\0\0", 8) == 0);
+    assert(builtin::text_field(doc["exact"], field, sizeof(field)) && memcmp(field, "12345678", 8) == 0);
+    assert(builtin::text_field(doc["empty"], field, sizeof(field)) && field[0] == 0 && field[7] == 0);
+    // Too long, not a text, not there: refused and the field left alone
+    memcpy(field, "12345678", 8);
+    assert(!builtin::text_field(doc["long"], field, sizeof(field)));
+    assert(!builtin::text_field(doc["one"], field, sizeof(field)));
+    assert(!builtin::text_field(doc["missing"], field, sizeof(field)));
+    assert(memcmp(field, "12345678", 8) == 0);
+  }
+  {
+    // A document in memory that is overwritten when given back reads like any other,
+    // also once it has grown
+    builtin::WipingAllocator memory;
+    {
+      JsonDocument doc(&memory);
+      std::string text = R"({"action":"connectWifi","ssid":"home","passphrase":"correct horse battery staple","list":[)";
+      for (int i = 0; i < 300; i++) {
+        text += std::to_string(i) + ",";
+      }
+      text += "0]}";
+      assert(!deserializeJson(doc, text));
+      assert(strcmp(doc["passphrase"] | "", "correct horse battery staple") == 0);
+      assert(doc["list"].size() == 301 && doc["list"][299] == 299);
+      doc.shrinkToFit();
+      assert(strcmp(doc["ssid"] | "", "home") == 0 && doc["list"][150] == 150);
+    }
+    void *block = memory.allocate(16);
+    memset(block, 'p', 16);
+    void *grown = memory.reallocate(block, 64);
+    assert(grown != nullptr && memcmp(grown, "pppppppppppppppp", 16) == 0);
+    void *shrunk = memory.reallocate(grown, 4);
+    assert(shrunk != nullptr && memcmp(shrunk, "pppp", 4) == 0);
+    memory.deallocate(shrunk);
+    memory.deallocate(nullptr);
+  }
+  {
     // Activity log entries beyond the documented seven, by their type byte
     auto data_form = [](uint8_t type, const uint8_t *data) {
       JsonDocument doc;
@@ -224,6 +356,9 @@ class AccessoryJsonTests(unittest.TestCase):
         source += region("nuki_hub_accessories.cpp", "namespace json_form {", "}  // namespace json_form")
         source += region("nuki_hub_statistics.cpp", "namespace json_form {", "}  // namespace json_form")
         source += region("nuki_hub_door_sensor.cpp", "namespace json_form {", "}  // namespace json_form")
+        source += region("nuki_ble_utils.cpp", "void wipe(", "\n}\n")
+        source += region("nuki_hub_builtin.cpp", "namespace json_form {", "}  // namespace json_form")
+        source += region("nuki_hub_builtin.cpp", "namespace builtin {", "}  // namespace builtin")
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "accessory_test.cpp"
             path.write_text(source + TESTS)
@@ -264,9 +399,59 @@ def discovery_entities():
     """object -> (component, topic, needs) of the entities that only read a topic"""
     source = (COMPONENT / "nuki_hub.cpp").read_text()
     table = re.search(r"EXTRA_ENTITIES\[\] = \{(.*?)\n\};", source, re.S).group(1)
-    rows = re.findall(r'\{"(\w+)", "(\w+)", "[^"]+", "(/[\w/]+)",\s+(?:nullptr|"[^"]*"),\s+([\w |]+), (?:true|false),', table)
-    assert len(rows) == table.count("{\""), "a row of EXTRA_ENTITIES was not understood"
+    rows = re.findall(
+        r'\{"(\w+)", "(\w+)", "[^"]+", "(/[\w/]+)",\s+(?:nullptr|"(?:[^"\\]|\\.)*"),\s+([\w |]+), (?:true|false),', table
+    )
+    assert len(rows) == table.count("\n    {\""), "a row of EXTRA_ENTITIES was not understood"
     return {name: (component, topic, needs) for component, name, topic, needs in rows}
+
+
+class BuiltinNetwork(unittest.TestCase):
+    def test_command_numbers(self):
+        source = (COMPONENT / "nuki_ble_constants.h").read_text()
+        for name, number in (("ScanWifi", "0x0080"), ("WifiScanEntry", "0x0081"), ("ConnectWifi", "0x0082"),
+                             ("ReadWifiConfig", "0x0085"), ("WifiConfig", "0x0086"), ("SetWifiConfig", "0x0087"),
+                             ("RequestMqttConfig", "0x008B"), ("MqttConfig", "0x008C"), ("SetMqttConfig", "0x008D"),
+                             ("RequestMqttConfigForMigration", "0x008E"), ("MqttConfigForMigration", "0x008F")):
+            self.assertRegex(source, rf"\n  {name}\s+= {number},")
+
+    def test_entities(self):
+        entities = discovery_entities()
+        self.assertEqual(entities["builtin_mqtt_host"],
+                         ("sensor", "/builtin/mqttJson", "NEEDS_BUILTIN_NETWORK | NEEDS_LOCK"))
+        self.assertEqual(entities["builtin_wifi_scan"],
+                         ("button", "/builtin/action", "NEEDS_BUILTIN_NETWORK | NEEDS_LOCK"))
+
+    def test_no_password_is_published_or_logged(self):
+        hub = (COMPONENT / "nuki_hub_builtin.cpp").read_text()
+        # Read from the command, never written to a document that is published
+        self.assertNotRegex(hub, r'\["passphrase"\]\s*=[^=]')
+        for line in hub.splitlines():
+            if "ESP_LOG" in line:
+                self.assertNotRegex(line, r"payload|passphrase|connection|mqtt\b", line)
+        # The first thing done with a command is to take it off the broker
+        handler = hub[hub.index("void NukiHubLock::handle_builtin_action_(") :]
+        self.assertLess(handler.index('this->publish_("/builtin/action", "--");'), handler.index("deserializeJson"))
+        self.assertIn("builtin::WipingAllocator memory;\n    JsonDocument json(&memory);", handler)
+        self.assertIn("wipe(memory, block->size);", hub)
+        # The Bluetooth layer does not print it either, and does not dump the traffic that carries it
+        for file in ("nuki_lock_protocol_utils.cpp", "nuki_lock_protocol.cpp", "nuki_ble.cpp"):
+            self.assertNotRegex((COMPONENT / file).read_text(), r'ESP_LOG\w\([^\n]*passphrase[^\n]*%')
+        protocol = (COMPONENT / "nuki_lock_protocol.cpp").read_text()
+        for function in ("connect_wifi", "request_mqtt_config_for_migration", "set_mqtt_config"):
+            body = protocol[protocol.index(f"CmdResult NukiLock::{function}(") :]
+            body = body[: body.index("\n}\n")]
+            self.assertIn("this->hush_(true);", body, function)
+            self.assertIn("this->hush_(false);", body, function)
+            self.assertIn("wipe(", body, function)
+
+    def test_one_refusal_ends_the_asking(self):
+        hub = (COMPONENT / "nuki_hub_builtin.cpp").read_text()
+        query = hub[hub.index("Operation NukiHubLock::make_builtin_network_operation()") :]
+        query = query[: query.index("\n}\n")]
+        self.assertIn("if (!this->builtin_network_supported_) {\n    return op;", query)
+        self.assertIn("op.retry = false;", query)
+        self.assertIn("this->builtin_network_supported_ = false;", query)
 
 
 class ActivityLogSwitch(unittest.TestCase):
@@ -355,8 +540,12 @@ class ActivityLog(unittest.TestCase):
 
     def test_entities_read_topics_that_are_published(self):
         published = "".join(path.read_text() for path in sorted(COMPONENT.glob("nuki_hub*.cpp")))
-        for name, (_, topic, _) in discovery_entities().items():
-            self.assertTrue(f'("{topic}"' in published, f"{name}: nothing publishes {topic}")
+        for name, (component, topic, _) in discovery_entities().items():
+            if component == "button":
+                self.assertTrue(f'subscribe_("{topic}"' in published, f"{name}: nothing listens on {topic}")
+            else:
+                self.assertTrue(f'publish_json_("{topic}"' in published or f'publish_("{topic}"' in published,
+                                f"{name}: nothing publishes {topic}")
 
 
 if __name__ == "__main__":

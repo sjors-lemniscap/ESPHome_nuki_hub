@@ -594,9 +594,117 @@ CmdResult NukiLock::scan_wifi(uint8_t scanDurationSeconds) {
   memcpy(action.payload, &payload, sizeof(payload));
   action.payloadLen = sizeof(payload);
 
-  this->list_of_wifi_scan_entries_.clear();
+  // Called once per tick until done: clear the list when the request starts only, entries
+  // can arrive before the tick that reports success
+  if (!this->wifi_scan_request_started_) {
+    this->list_of_wifi_scan_entries_.clear();
+    this->wifi_scan_request_started_ = true;
+  }
 
   CmdResult result = this->execute_action(action);
+  if (result != CmdResult::Working) {
+    this->wifi_scan_request_started_ = false;
+  }
+  return result;
+}
+
+CmdResult NukiLock::request_network_record_(Command request) {
+  NukiAction action{};
+
+  action.cmdType = CommandType::CommandWithChallengeAndPin;
+  action.command = request;
+  action.payloadLen = 0;
+
+  // Called once per tick until done: the mark of the record is cleared when the request starts only
+  if (this->network_request_ != request) {
+    this->network_record_received_ = false;
+    this->network_request_ = request;
+  }
+
+  CmdResult result = this->execute_action(action);
+  if (result != CmdResult::Working) {
+    this->network_request_ = Command::Empty;
+  }
+  if (result == CmdResult::Success && !this->network_record_received_) {
+    // A lock without that completes the command without sending any data
+    return CmdResult::Failed;
+  }
+  return result;
+}
+
+CmdResult NukiLock::request_wifi_config(WifiConfig* retrievedWifiConfig) {
+  CmdResult result = this->request_network_record_(Command::ReadWifiConfig);
+  if (result == CmdResult::Success) {
+    memcpy(retrievedWifiConfig, &this->wifi_config_, sizeof(WifiConfig));
+  }
+  return result;
+}
+
+CmdResult NukiLock::set_wifi_config(bool enabled, uint16_t expertSettings) {
+  NukiAction action{};
+
+  action.cmdType = CommandType::CommandWithChallengeAndPin;
+  action.command = Command::SetWifiConfig;
+  action.payload[0] = enabled ? 1 : 0;
+  memcpy(&action.payload[1], &expertSettings, 2);
+  action.payloadLen = 3;
+
+  return this->execute_action(action);
+}
+
+CmdResult NukiLock::connect_wifi(const NewWifiConnection &newWifiConnection) {
+  NukiAction action{};
+
+  action.cmdType = CommandType::CommandWithChallengeAndPin;
+  action.command = Command::ConnectWifi;
+  memcpy(action.payload, &newWifiConnection, sizeof(NewWifiConnection));
+  action.payloadLen = sizeof(NewWifiConnection);
+
+  this->hush_(true);
+  CmdResult result = this->execute_action(action);
+  if (result != CmdResult::Working) {
+    this->hush_(false);
+  }
+  wipe(action.payload, sizeof(action.payload));
+  return result;
+}
+
+CmdResult NukiLock::request_mqtt_config(MqttConfig* retrievedMqttConfig) {
+  CmdResult result = this->request_network_record_(Command::RequestMqttConfig);
+  if (result == CmdResult::Success) {
+    memcpy(retrievedMqttConfig, &this->mqtt_config_, sizeof(MqttConfig));
+  }
+  return result;
+}
+
+CmdResult NukiLock::request_mqtt_config_for_migration(MqttConfigForMigration* retrievedMqttConfig) {
+  this->hush_(true);
+  CmdResult result = this->request_network_record_(Command::RequestMqttConfigForMigration);
+  if (result != CmdResult::Working) {
+    this->hush_(false);
+    if (result == CmdResult::Success) {
+      memcpy(retrievedMqttConfig, &this->mqtt_config_for_migration_, sizeof(MqttConfigForMigration));
+    }
+    // It holds the password: not kept here, whatever became of the request
+    wipe(&this->mqtt_config_for_migration_, sizeof(this->mqtt_config_for_migration_));
+  }
+  return result;
+}
+
+CmdResult NukiLock::set_mqtt_config(const NewMqttConfig &newMqttConfig) {
+  NukiAction action{};
+
+  action.cmdType = CommandType::CommandWithChallengeAndPin;
+  action.command = Command::SetMqttConfig;
+  memcpy(action.payload, &newMqttConfig, sizeof(NewMqttConfig));
+  action.payloadLen = sizeof(NewMqttConfig);
+
+  this->hush_(true);
+  CmdResult result = this->execute_action(action);
+  if (result != CmdResult::Working) {
+    this->hush_(false);
+  }
+  wipe(action.payload, sizeof(action.payload));
   return result;
 }
 
@@ -1100,32 +1208,52 @@ void NukiLock::handle_return_message(Command returnCode, unsigned char* data, ui
       break;
     }
     case Command::MqttConfig :
-      memcpy(&this->mqtt_config_, data, std::min<size_t>(dataLen, sizeof(this->mqtt_config_)));
+      if (dataLen < sizeof(this->mqtt_config_)) {
+        break;
+      }
+      memcpy(&this->mqtt_config_, data, sizeof(this->mqtt_config_));
+      if (this->network_request_ == Command::RequestMqttConfig) {
+        this->network_record_received_ = true;
+      }
       if (this->debug_nuki_readable_data_) {
         log_mqtt_config(this->mqtt_config_, true);
       }
       print_buffer((uint8_t*)data, dataLen, false, "mqtt_config", this->debug_nuki_hex_data_);
       break;
     case Command::MqttConfigForMigration : {
-      memcpy(&this->mqtt_config_for_migration_, data, std::min<size_t>(dataLen, sizeof(this->mqtt_config_for_migration_)));
+      // With the broker password: taken only when it was asked for, and never dumped
+      if (this->network_request_ != Command::RequestMqttConfigForMigration ||
+          dataLen < sizeof(this->mqtt_config_for_migration_)) {
+        break;
+      }
+      memcpy(&this->mqtt_config_for_migration_, data, sizeof(this->mqtt_config_for_migration_));
+      this->network_record_received_ = true;
       if (this->debug_nuki_readable_data_) {
         log_mqtt_config_for_migration(this->mqtt_config_for_migration_, true);
       }
-      print_buffer((uint8_t*)data, dataLen, false, "mqtt_config_for_migration", this->debug_nuki_hex_data_);
       break;
     }
     case Command::WifiScanEntry : {
       print_buffer((uint8_t*)data, dataLen, false, "wifiScanEntry", this->debug_nuki_hex_data_);
       WifiScanEntry wifiScanEntry{};
       memcpy(&wifiScanEntry, data, std::min<size_t>(dataLen, sizeof(wifiScanEntry)));
-      this->list_of_wifi_scan_entries_.push_back(wifiScanEntry);
+      // scan_wifi() starts a new list; capped so it cannot grow without end
+      if (this->list_of_wifi_scan_entries_.size() < 40) {
+        this->list_of_wifi_scan_entries_.push_back(wifiScanEntry);
+      }
       if (this->debug_nuki_readable_data_) {
         log_wifi_scan_entry(wifiScanEntry, true);
       }
       break;
     }
     case Command::WifiConfig : {
-      memcpy(&this->wifi_config_, data, std::min<size_t>(dataLen, sizeof(this->wifi_config_)));
+      if (dataLen < sizeof(this->wifi_config_)) {
+        break;
+      }
+      memcpy(&this->wifi_config_, data, sizeof(this->wifi_config_));
+      if (this->network_request_ == Command::ReadWifiConfig) {
+        this->network_record_received_ = true;
+      }
       if (this->debug_nuki_readable_data_) {
         log_wifi_config(this->wifi_config_, true);
       }
@@ -1133,11 +1261,7 @@ void NukiLock::handle_return_message(Command returnCode, unsigned char* data, ui
       break;
     }
     case Command::WifiConfigForMigration : {
-      memcpy(&this->wifi_config_for_migration_, data, std::min<size_t>(dataLen, sizeof(this->wifi_config_for_migration_)));
-      if (this->debug_nuki_readable_data_) {
-        log_wifi_config_for_migration(this->wifi_config_for_migration_, true);
-      }
-      print_buffer((uint8_t*)data, dataLen, false, "wifi_config_for_migration", this->debug_nuki_hex_data_);
+      // With the Wi-Fi password, and never asked for: not kept
       break;
     }
     case Command::GeneralStatistics : {
@@ -1199,6 +1323,9 @@ void NukiLock::abort_command() {
   this->general_statistics_request_started_ = false;
   this->daily_statistics_request_started_ = false;
   this->door_sensor_config_request_started_ = false;
+  this->wifi_scan_request_started_ = false;
+  this->network_request_ = Command::Empty;
+  wipe(&this->mqtt_config_for_migration_, sizeof(this->mqtt_config_for_migration_));
 }
 
 void NukiLock::log_error_code(uint8_t error_code) {

@@ -49,6 +49,8 @@ class NukiHubLock : public NukiHubComponent {
   Operation make_general_statistics_operation() override;
   Operation make_daily_statistics_operation() override;
   Operation make_door_sensor_config_operation() override;
+  Operation make_builtin_network_operation() override;
+  bool has_builtin_network() const override { return this->builtin_network_present_; }
   void register_device_handlers() override;
   void reset_device_command_topics() override;
   bool has_door_sensor() const override { return this->door_sensor_present_; }
@@ -78,6 +80,7 @@ class NukiHubLock : public NukiHubComponent {
   void log_entry_to_json_(const LogEntry &entry, JsonObject json);
   void publish_log_event_(const LogEntry &entry);
   void handle_door_sensor_config_action_(const std::string &payload);
+  void handle_builtin_action_(const std::string &payload);
   /// Waits until a list the lock keeps sending after its first answer has stopped growing
   CmdResult settle_list_(CmdResult result, size_t size);
 
@@ -140,6 +143,12 @@ class NukiHubLock : public NukiHubComponent {
   bool door_sensor_present_{false};
   DoorSensorConfig door_sensor_config_{};
   bool door_sensor_config_supported_{true};
+  // Only locks with built-in Wi-Fi answer these: one refusal ends the asking until restart,
+  // one answer brings the entities
+  bool builtin_network_supported_{true};
+  bool builtin_network_present_{false};
+  WifiConfig builtin_wifi_{};
+  MqttConfig builtin_mqtt_{};
   std::vector<TimeControlEntry> time_control_entries_;
 
   std::vector<LogEntry> log_batch_;
