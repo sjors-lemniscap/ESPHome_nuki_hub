@@ -28,6 +28,23 @@ const KeypadEntry *NukiHubComponent::find_keypad_entry_(uint16_t code_id) const 
   return nullptr;
 }
 
+bool NukiHubComponent::load_keypad_entries_() {
+  std::vector<KeypadEntry> entries;
+  this->ble()->get_keypad_entries(&entries);
+  for (const auto &entry : entries) {
+    if (entry.codeId == 0xFFFF) {
+      ESP_LOGW(TAG, "%s keypad list holds a blank record, keeping the previous list", this->kind());
+      return false;
+    }
+  }
+  std::sort(entries.begin(), entries.end(),
+            [](const KeypadEntry &a, const KeypadEntry &b) { return a.codeId < b.codeId; });
+  this->keypad_entries_ = std::move(entries);
+  this->keypad_cache_valid_ = true;
+  this->keypad_cache_at_ = millis();
+  return true;
+}
+
 Operation NukiHubComponent::make_keypad_operation_() {
   Operation op;
   op.name = "read keypad codes";
@@ -36,11 +53,9 @@ Operation NukiHubComponent::make_keypad_operation_() {
     if (result != CmdResult::Success) {
       return;
     }
-    this->ble()->get_keypad_entries(&this->keypad_entries_);
-    std::sort(this->keypad_entries_.begin(), this->keypad_entries_.end(),
-              [](const KeypadEntry &a, const KeypadEntry &b) { return a.codeId < b.codeId; });
-    this->keypad_cache_valid_ = true;
-    this->keypad_cache_at_ = millis();
+    if (!this->load_keypad_entries_()) {
+      return;
+    }
     ESP_LOGI(TAG, "%s keypad codes: %u", this->kind(), (unsigned) this->keypad_entries_.size());
     this->publish_keypad_();
     this->delete_expired_keypad_entries_();
@@ -562,11 +577,9 @@ CmdResult NukiHubComponent::keypad_command_step_(KeypadCommand &cmd) {
         return result;
       }
       cmd.fetched = true;
-      this->ble()->get_keypad_entries(&this->keypad_entries_);
-      std::sort(this->keypad_entries_.begin(), this->keypad_entries_.end(),
-                [](const KeypadEntry &a, const KeypadEntry &b) { return a.codeId < b.codeId; });
-      this->keypad_cache_valid_ = true;
-      this->keypad_cache_at_ = millis();
+      if (!this->load_keypad_entries_()) {
+        return refuse("failedToRetrieveExistingKeypadEntry");
+      }
       existing = this->find_keypad_entry_(cmd.code_id);
     }
     if (existing == nullptr) {
@@ -632,12 +645,7 @@ CmdResult NukiHubComponent::keypad_command_step_(KeypadCommand &cmd) {
     if (result == CmdResult::Working) {
       return result;
     }
-    if (result == CmdResult::Success) {
-      this->ble()->get_keypad_entries(&this->keypad_entries_);
-      std::sort(this->keypad_entries_.begin(), this->keypad_entries_.end(),
-                [](const KeypadEntry &a, const KeypadEntry &b) { return a.codeId < b.codeId; });
-      this->keypad_cache_valid_ = true;
-      this->keypad_cache_at_ = millis();
+    if (result == CmdResult::Success && this->load_keypad_entries_()) {
       for (const auto &entry : this->keypad_entries_) {
         const bool same_window =
             entry.timeLimited == cmd.add.timeLimited &&
@@ -842,12 +850,9 @@ void NukiHubComponent::handle_keypad_sync_(const std::string &payload) {
                             result == CmdResult::Failed, received_at);
       return;
     }
-    if (!*fresh) {
-      this->ble()->get_keypad_entries(&this->keypad_entries_);
-      std::sort(this->keypad_entries_.begin(), this->keypad_entries_.end(),
-                [](const KeypadEntry &a, const KeypadEntry &b) { return a.codeId < b.codeId; });
-      this->keypad_cache_valid_ = true;
-      this->keypad_cache_at_ = millis();
+    if (!*fresh && !this->load_keypad_entries_()) {
+      this->publish_result_("/keypad/syncResult", request_id, "", "incompleteKeypadList", true, received_at);
+      return;
     }
 
     std::vector<std::string> commands;

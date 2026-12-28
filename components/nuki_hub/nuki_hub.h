@@ -402,6 +402,7 @@ class NukiHubComponent : public Component, public SmartlockEventHandler {
   bool keypad_entry_expired_(const KeypadEntry &entry);
   CmdResult keypad_command_step_(KeypadCommand &cmd);
   void keypad_command_done_(KeypadCommand &cmd, CmdResult result);
+  bool load_keypad_entries_();
   Operation make_keypad_operation_();
   void publish_keypad_();
   void publish_keypad_entries_();
