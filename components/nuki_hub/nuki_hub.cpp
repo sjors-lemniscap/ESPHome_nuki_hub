@@ -2921,7 +2921,39 @@ std::string fixed_string(const uint8_t *data, size_t size) {
   while (len < size && data[len] != 0) {
     len++;
   }
-  return std::string(reinterpret_cast<const char *>(data), len);
+  std::string text(reinterpret_cast<const char *>(data), len);
+  // Bytes that are not valid UTF-8 would make the JSON payload undecodable
+  size_t i = 0;
+  while (i < text.size()) {
+    const uint8_t c = static_cast<uint8_t>(text[i]);
+    size_t n = 0;
+    if (c >= 0x20 && c < 0x7F) {
+      n = 1;
+    } else if (c >= 0xC2 && c <= 0xDF) {
+      n = 2;
+    } else if (c >= 0xE0 && c <= 0xEF) {
+      n = 3;
+    } else if (c >= 0xF0 && c <= 0xF4) {
+      n = 4;
+    }
+    bool valid = n > 0 && i + n <= text.size();
+    for (size_t k = 1; valid && k < n; k++) {
+      valid = (static_cast<uint8_t>(text[i + k]) & 0xC0) == 0x80;
+    }
+    if (valid && n > 1) {
+      const uint8_t c1 = static_cast<uint8_t>(text[i + 1]);
+      if ((c == 0xE0 && c1 < 0xA0) || (c == 0xED && c1 > 0x9F) || (c == 0xF0 && c1 < 0x90) || (c == 0xF4 && c1 > 0x8F)) {
+        valid = false;
+      }
+    }
+    if (valid) {
+      i += n;
+    } else {
+      text[i] = '?';
+      i++;
+    }
+  }
+  return text;
 }
 
 static bool digits(const std::string &text, size_t pos, size_t count, unsigned *out) {
